@@ -93,6 +93,8 @@ The deterministic stages are Python 3.10+ standard library, in `bin/`:
 - `bin/gate` runs the main checkout's `factory/checks.sh` in the job's worktree, with `FACTORY_BASE` set, and fails a branch that modifies `protected_paths`.
 - `bin/route` maps intake's risk and surfaces to reviewers through `config.json`.
 
+After a base update or rebase, builder and documenter lane checks apply the inherited base changes to the saved stage-start tree before comparing it with the current branch. This excludes upstream work without hiding new edits, deletions or moves of files changed in earlier stages. The comparison uses `git merge-tree` (Git 2.38+) without changing the branch, index or working tree. Conflicts in that comparison still count as changed paths: resolving one must respect the active role's lane. These checks do not authorize agents to rebase or expand their write scope.
+
 The scripts find the project from the current directory (the main checkout, even from inside a worktree), so they work from a project install or a user install alike. `templates/` holds what `job init` copies into a project: `config.json`, `checks.sh` and the `dashboard.html` board.
 
 ## Skills
