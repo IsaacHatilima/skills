@@ -64,7 +64,30 @@ def require_unchanged(job, commit, who):
 
 
 def changed_paths(job, since):
-    return [p for p in git(job, "diff", "--name-only", f"{since}..HEAD").stdout.splitlines() if p]
+    """Compare this stage against its saved tree with inherited base changes applied."""
+    base = f"origin/{base_branch()}"
+    fork = git(job, "merge-base", base, "HEAD").stdout.strip()
+    inherited = git(job, "merge-base", fork, since).stdout.strip() == fork
+    conflicts = set()
+    if not inherited:
+        # Build the expected stage-start tree on the base actually in HEAD,
+        # not the remote tip (which might have advanced again). Unlike patch
+        # IDs, a three-way merge also handles changed surrounding context.
+        # merge-tree writes objects only; it leaves HEAD and the index alone.
+        merged = git(job, "merge-tree", "--write-tree", "--name-only", "-z", fork, since, check=False)
+        require(merged.returncode in {0, 1},
+                f"cannot compare the stage after a base update (Git 2.38+ required): {merged.stderr.strip()}")
+        records = merged.stdout.split("\0")
+        since = records[0]
+        if merged.returncode == 1:
+            # A conflict resolution changes a file too. Preserve every conflict
+            # path, including delete/rename conflicts not visible in the tree.
+            for path in records[1:]:
+                if not path:
+                    break
+                conflicts.add(path)
+    paths = git(job, "diff", "--name-only", "--no-renames", "-z", since, "HEAD", "--")
+    return sorted(conflicts | {p for p in paths.stdout.split("\0") if p})
 
 
 def escalate(job, why):
@@ -202,10 +225,11 @@ def from_build(job, stage):
     base = f"origin/{base_branch()}"
     require(int(git(job, "rev-list", "--count", f"{base}..HEAD").stdout) > 0,
             f"{job['branch']} has no commits on top of {base}")
-    docs = [p for p in changed_paths(job, job["round_base"]) if p.startswith("Documentation/")]
+    changed = changed_paths(job, job["round_base"])
+    docs = [p for p in changed if p.startswith("Documentation/")]
     require(not docs, f"the builder changed Documentation/, which the documenter owns: {', '.join(docs)}")
     knowledge = (job.get("knowledge_root") or learning.knowledge_relative()) + "/"
-    lessons = [p for p in changed_paths(job, job["round_base"]) if p.startswith(knowledge)]
+    lessons = [p for p in changed if p.startswith(knowledge)]
     require(not lessons, f"the builder changed knowledge files, which the teacher owns: {', '.join(lessons)}")
     git(job, "fetch", "origin", job["branch"], check=False)
     res = git(job, "rev-parse", f"origin/{job['branch']}", check=False)
