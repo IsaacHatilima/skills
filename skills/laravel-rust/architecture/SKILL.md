@@ -78,7 +78,7 @@ Everything starts inside its feature. Move a piece out in the same change that g
 | A custom validation rule | `src/rules.rs` or `src/rules/` |
 | A model helper | `src/models/concerns/<behaviour>.rs`, as a `pub(crate)` trait, one file per behaviour, re-exported from `src/models/concerns/mod.rs` |
 
-Shared code stays with its domain: model behaviour in `src/models/concerns/`, actions in `src/actions/`, policies in `src/policies/`. Never create a top-level `src/traits/`, `src/concerns/` or `src/helpers/`. A behaviour written to be shared by every model, such as `TitleCase`, starts in `src/models/concerns/`.
+Shared code stays with its domain: model behaviour in `src/models/concerns/`, actions in `src/actions/`, policies in `src/policies/`. Never create a top-level `src/traits/`, `src/concerns/` or `src/helpers/`. A behaviour written to be shared by every model, such as the `TitleCase` and `SentenceCase` input transforms, starts in `src/models/concerns/`.
 
 "Something else" means another feature, an API module, a nested resource, a job or a console command. A validation struct belongs to its handler and is never shared; a second handler gets its own struct. Value enums, such as a sort order, live with their model from the start.
 

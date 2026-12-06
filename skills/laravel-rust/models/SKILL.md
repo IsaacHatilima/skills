@@ -1,6 +1,6 @@
 ---
 name: models
-description: "Use when creating or changing a Laravel Rust model, its columns, owner, relationships, scopes, factory, or a value enum with its stored names, labels, and select options, or when fixing an N+1 query."
+description: "Use when creating or changing a Laravel Rust model, its columns, owner, relationships, scopes, factory, hooks that transform input such as title or sentence case, or a value enum with its stored names, labels, and select options, or when fixing an N+1 query."
 ---
 
 # Models
@@ -15,7 +15,7 @@ This builds on the official `database-and-models` skill. Read `models.md`, `mode
 
 The official `database-and-models` and `auth-and-authorization` skills also put the policy in the model file, between the model and the factory. The domain-driven layout the project declares in its `AGENTS.md` overrides that: a feature's policy lives in that feature's `policy.rs`, and moves to `src/policies/` once another feature needs it (see `architecture`).
 
-A model is declarative: columns, relationships, scopes, value enums, and hooks that normalise its own columns. It never runs a query or a write. Actions do that (see `actions`).
+A model is declarative: columns, relationships, scopes, value enums, and hooks that sanitise and transform its own columns. It never runs a query or a write. Actions do that (see `actions`).
 
 ## Columns
 
@@ -127,15 +127,23 @@ impl BlogSort {
 
 The model file imports `Enum` from `laravel::prelude`, `Serialize` and `Deserialize` from `serde`, and `Value` and `json` from `serde_json`. The page receives `[{ "value": "newest", "label": "Newest first" }, ..]`. The handler passes it with `let sorts = BlogSort::options();` and `props! { blogs, sorts }`.
 
-## Proper-noun columns
+## Input transformation
 
-Person names, and city, company or place names, are stored in title case, so `"  jack o'neil "` is saved as `"Jack O'neil"` (`TrimStrings` has already trimmed it; see `validation`). The model enforces this in its own hooks, so every create and update gets it whatever the caller: a handler's action, a job, a seeder or a factory. Actions never call `.title()`.
+The model's hooks are where its input is sanitised and transformed before it's stored. Every create and update gets the same treatment whatever the caller: a handler's action, a job, a seeder or a factory. Validation decides what's accepted and `TrimStrings` has already trimmed it (see `validation`); the hooks shape what's saved. Actions never transform these columns themselves.
+
+| Column | Stored as | In the hooks |
+|---|---|---|
+| Person names, and city, company or place names | Title case: `"jack o'neil"` becomes `"Jack O'neil"` | The `TitleCase` concern and `.title()` |
+| Titles and sentence text: todo, note and post titles, note bodies, descriptions | First letter uppercase: `"clean the house"` becomes `"Clean the house"` | The `SentenceCase` concern and `.upper_first()` |
+| Slugs, URLs, emails, usernames, codes, passwords, and any field the user exempts | As validated | Nothing |
 
 - Opt in with `#[model(hooks)]` and implement `Hooks`.
-- In `creating`, call the shared `TitleCase` concern once per column: `user.title_case(User::name);`.
-- In `updating`, assign once per column: `self.name = self.name.title();`. It doesn't check `changes.has(..)`: `.title()` is idempotent, and a name saved before the rule existed is fixed on the record's next update.
-- Hooks run only for single-model writes: `create!`, `create`, `first_or_create`, `update_or_create`, `update!`, `update`, `delete` and `destroy`. Query writes (`update!` or `update` on a query, `update_values`, `insert`, `upsert`) skip them, so a query write of one of these columns calls `.title()` on the value itself.
-- Never title-case free text, post titles, slugs, emails or passwords.
+- In `creating`, call the concern once per column: `user.title_case(User::name);`, `todo.sentence_case(Todo::title);`, or `todo.sentence_case_optional(Todo::description);` for a nullable column.
+- In `updating`, assign once per column: `self.name = self.name.title();`, `self.title = self.title.upper_first();`, `self.description = self.description.as_deref().map(Str::upper_first);`. Don't check `changes.has(..)`: both transforms are idempotent, and a value saved before the rule existed is fixed on the record's next update.
+- Hooks run only for single-model writes: `create!`, `create`, `first_or_create`, `update_or_create`, `update!`, `update`, `delete` and `destroy`. Query writes (`update!` or `update` on a query, `update_values`, `insert`, `upsert`) skip them, so a query write of one of these columns calls `.title()` or `.upper_first()` on the value itself.
+- Never use `.title()` on sentence text, which would store `"Clean The House"`.
+
+### Names
 
 `Str::title()` uppercases the first letter of each word and lowercases the rest. A word starts after anything that isn't a letter, digit or apostrophe. So `"mary-jane"` becomes `"Mary-Jane"` and `"jack o'neil"` becomes `"Jack O'neil"`. Correctly typed names change too: `"McDonald"` becomes `"Mcdonald"`, `"Ludwig van Beethoven"` becomes `"Ludwig Van Beethoven"`, `"da Silva"` becomes `"Da Silva"`, and `"ÉLODIE"` becomes `"Élodie"`. The user chose this trade-off: names are stored consistently, at the cost of internal capitals and lowercase particles.
 
@@ -177,7 +185,50 @@ impl Hooks for User {
 }
 ```
 
-The concern lives in `src/models/concerns/`, one file per behaviour, as a `pub(crate)` trait that every model can use (see `architecture`):
+### Titles and sentence text
+
+`Str::upper_first()` uppercases the first character and leaves the rest as typed, so `"clean the HOUSE"` keeps `"HOUSE"` and `"iPhone case"` becomes `"IPhone case"`. It handles letters outside ASCII (`"élan vital"` becomes `"Élan vital"`), but only the very first character counts: text that starts with a digit or a quote, such as `"3 eggs"` or `"\"urgent\" fix"`, is stored as typed.
+
+```rust
+// src/models/todo.rs, the model and its hooks; the factory follows
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
+use laravel::str::Str;
+use laravel::time::Timestamp;
+
+use super::concerns::SentenceCase;
+use crate::models::User;
+
+#[model(hooks)]
+pub struct Todo {
+    pub id: u64,
+    pub user_id: u64,
+    pub title: String,
+    pub description: Option<String>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+
+    #[belongs_to]
+    pub user: BelongsTo<User>,
+}
+
+impl Hooks for Todo {
+    async fn creating(todo: &mut Draft<Self>) -> laravel::Result<()> {
+        todo.sentence_case(Todo::title);
+        todo.sentence_case_optional(Todo::description);
+        Ok(())
+    }
+
+    async fn updating(&mut self, _changes: &Changes<Self>) -> laravel::Result<()> {
+        self.title = self.title.upper_first();
+        self.description = self.description.as_deref().map(Str::upper_first);
+        Ok(())
+    }
+}
+```
+
+### The concerns
+
+Each transform is a concern in `src/models/concerns/`, one file per behaviour, as a `pub(crate)` trait that every model can use (see `architecture`):
 
 ```rust
 // src/models/concerns/title_case.rs
@@ -198,9 +249,36 @@ impl<M> TitleCase<M> for Draft<M> {
 ```
 
 ```rust
+// src/models/concerns/sentence_case.rs
+use laravel::model::{Column, Draft};
+use laravel::str::Str;
+
+pub(crate) trait SentenceCase<M> {
+    fn sentence_case(&mut self, column: Column<M, String>);
+    fn sentence_case_optional(&mut self, column: Column<M, Option<String>>);
+}
+
+impl<M> SentenceCase<M> for Draft<M> {
+    fn sentence_case(&mut self, column: Column<M, String>) {
+        if let Some(value) = self.get(column).map(|value| value.upper_first()) {
+            self.set(column, value);
+        }
+    }
+
+    fn sentence_case_optional(&mut self, column: Column<M, Option<String>>) {
+        if let Some(Some(value)) = self.get(column).map(|value| value.as_deref().map(Str::upper_first)) {
+            self.set(column, Some(value));
+        }
+    }
+}
+```
+
+```rust
 // src/models/concerns/mod.rs
+mod sentence_case;
 mod title_case;
 
+pub(crate) use sentence_case::SentenceCase;
 pub(crate) use title_case::TitleCase;
 ```
 

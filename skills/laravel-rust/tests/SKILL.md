@@ -115,6 +115,30 @@ async fn guests_are_turned_away(app: Application) -> laravel::Result<()> {
 - Send API input with `.json(json!({ .. }))` and assert `.assert_unprocessable().assert_invalid(&["title"])`.
 - Cover each rule's failure, each of a rule's separate messages (`assert_invalid_messages`), a missing field versus `null` for `Option` and `Sometimes` fields, and `#[transform(..)]` reaching both the `unique` check and the stored value (see `validation`).
 - A query struct never fails the page. Send a bad value (`?sort=bogus`) and assert the page still renders with the default.
+- Cover the model's input transforms for each column the feature writes: names title-cased, and titles and free text stored with their first letter uppercased, on create and update (see `models`). The register tests below do this for `name`:
+
+```rust
+// tests/todo.rs
+use app::models::Todo;
+use laravel::model::{create, update};
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn todo_text_starts_with_a_capital(_app: Application) -> laravel::Result<()> {
+    let mut todo = create!(Todo::factory() {
+        title: "clean the house",
+        description: Some("before the guests arrive".to_owned()),
+    })
+    .await?;
+    assert_eq!(todo.title, "Clean the house");
+    assert_eq!(todo.description.as_deref(), Some("Before the guests arrive"));
+
+    update!(todo { title: "buy milk" }).await?;
+    assert_eq!(Todo::find_or_fail(todo.id).await?.title, "Buy milk");
+
+    Ok(())
+}
+```
 
 ## Pages and props
 

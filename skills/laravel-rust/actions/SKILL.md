@@ -26,7 +26,7 @@ Feature-local actions, one for every handler, are part of the domain-driven layo
 - An action in `src/actions/` never takes an HTTP input struct, so jobs and console commands can call it too. It takes typed values (`&str`, `&Password`, IDs, enums, models), or a struct that derives `Fill` with `#[fills(Model)]` when there are many columns.
 - Never take `Request`, `ValidRequest<T>`, `Session`, `Auth<User>` or `Inertia`. Pass the actor (`author: &User`) and parent models explicitly. An action never reads the session user.
 - Trust the input struct's `#[transform(..)]` and rules, and the global `TrimStrings`. Don't lowercase, trim or check those values again.
-- Don't title-case proper-noun fields such as names: the model's hooks do that on every single-model create and update (see "Proper-noun columns" in `models`). Query writes skip hooks: `insert`, `upsert`, `update_values`, and `update!` or `update` on a query. An action that writes these columns that way calls `.title()` on the value itself, or writes through the model instead.
+- Don't transform columns the model's hooks transform: names are title-cased, and titles and free text get their first letter uppercased, on every single-model create and update (see "Input transformation" in `models`). Query writes skip hooks: `insert`, `upsert`, `update_values`, and `update!` or `update` on a query. An action that writes these columns that way calls `.title()` or `.upper_first()` on the value itself, or writes through the model instead.
 - Owner, tenant and team columns come from the actor or a parent model (`create!(Blog { user: author, ..input })`), never from input. Scope every read to the records the caller may see.
 
 ## Database work

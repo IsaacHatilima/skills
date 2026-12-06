@@ -54,12 +54,13 @@ In a feature folder, the structs live in `validation/<op>_validation.rs`. This i
     | Passwords (`password`, `password_confirmation`, `current_password`) | Never trimmed or transformed, so `" secret "` stays `" secret "` | `TrimStrings` skips them |
     | Emails, usernames and codes | Lowercased, so the `unique` check and the stored value agree | `#[transform(lowercase)]` on the field |
     | Proper nouns: person names, and city, company or place names | Title case, so `"jack "` is stored as `"Jack"` | The model's `creating` and `updating` hooks, with the `TitleCase` concern (see `models`) |
-    | Free text, post titles, slugs | Only trimmed | Nothing more |
+    | Titles and free text: todo, note and post titles, bodies, descriptions | First letter uppercase, so `"clean the house"` is stored as `"Clean the house"` | The model's `creating` and `updating` hooks, with the `SentenceCase` concern (see `models`) |
+    | Slugs, URLs, and fields the user exempts | Only trimmed, or not even that when exempt | Nothing more |
 
   - Never trim by hand in a handler or action, and never remove `TrimStrings` or `replace` it without keeping the trim.
   - Exempt a field from trimming only when the user explicitly asks to keep its leading or trailing whitespace, such as a signature or a code snippet. Never exempt titles or ordinary free text. `middleware.replace(TrimStrings::except(["signature"]))` still skips the password fields, but it matches by field name across the whole app: every `signature` field, in any feature or API, goes untrimmed from then on.
   - An exempt field keeps its blank check in the struct's rules, never as a `trim()` in the action. `required`, `required_without` and the other presence rules already treat a value of only spaces, tabs, newlines and NULs as blank. Write a custom `ValidationRule` only for a wider contract, such as Unicode whitespace.
-  - `#[transform(..)]` takes only `lowercase` or `uppercase`, one per field. There's no title-case transform, which is why the model's hooks title-case proper nouns.
+  - `#[transform(..)]` takes only `lowercase` or `uppercase`, one per field. There's no title-case or sentence-case transform, which is why the model's hooks transform names, titles and free text. Passwords, emails, usernames, codes, slugs, URLs and exempt fields are never given either case.
   - Put `bail` before database rules, so invalid input never reaches a query: `bail, required, email, unique(User::email)`. The `email` rule already limits an address to 254 bytes, so don't add a `max_length` it would make unreachable.
   - On updates, ignore the current record through the route or the session, never through a submitted ID: `unique(Blog::slug, ignore = route("blog"))`, `unique(User::email, ignore = user)`.
   - Filter `exists` and `unique` to rows the caller may use: `exists(Label::id, filter = Label::project_id.eq(route::<Project>("project")))`.
@@ -231,6 +232,6 @@ Feature tests (`#[laravel::test]`) use the test client's validation assertions t
 - the declared `anyone`, `authenticated` or policy path;
 - each rule's failure, and a missing field versus `null` (`Option` and `Sometimes`);
 - each message of a rule that has several;
-- `#[transform(..)]` reaching both the `unique` check and the stored value, and trimmed or title-cased fields stored as the table above says;
+- `#[transform(..)]` reaching both the `unique` check and the stored value, and trimmed, title-cased or sentence-cased fields stored as the table above says;
 - an invalid sort or filter value falling back to its default instead of failing;
 - a database rule that doesn't run when `bail` already stopped its field.
