@@ -1,35 +1,39 @@
 #!/usr/bin/env python3
-"""Install bundles of skills, and the factory, for your user account or into one project.
+"""Install Laravel Rust skills, and optionally the factory, for your user account or into one project.
 
 Usage:
-  ./install <bundle> [<bundle> ...] [--project <dir>] [--host claude|codex|both] [--force]
+  ./install [--project <dir>] [--host claude|codex|both] [--force]      pick in a menu
+  ./install <name> [<name> ...] [--project <dir>] ...                   name them
   ./install --list
 
-Bundles are named sets of skills and workflows in bundles.json, such as
-`basic`, `web`, `api` and `all`. Several bundles install their union. Without
---project, everything goes into your home directory, for every project.
+Run in a terminal without names, it opens a checklist: arrow keys (or j/k)
+move, space selects, `a` selects or clears everything, enter installs and
+q quits. Names are skills from skills/laravel-rust/ (`models`, or
+`laravel-rust-models`), `factory`, or `all` for every skill and the factory.
+The quality skills in skills/quality/ (review, deslop, simplicity,
+thermo-nuclear-review, security-review) are installed with anything you pick.
 
-Every skill has one copy, in <root>/.ai/skills/, with <root> your home
-directory or the project. Agents find it through a managed block in the
+Without --project, everything goes into your home directory, for every
+project. Every skill has one copy, in <root>/.ai/skills/, with <root> your
+home directory or the project. Agents find it through a managed block in the
 instruction files: AGENTS.md and CLAUDE.md in a project, or ~/.codex/AGENTS.md
 and ~/.claude/CLAUDE.md for your account.
 
-  <root>/.ai/skills/<group>-<name>/       each skill
+  <root>/.ai/skills/laravel-rust-<name>/  each skill
+  <root>/.ai/skills/quality-<name>/       each quality skill, always
   <root>/.ai/skills/catalog.md            the catalog the factory resolves skills from
   <root>/.ai/skills/factory/              the factory: AGENT.md, bin/, templates/, references/
   <root>/.claude/skills/factory/SKILL.md  a pointer that makes /factory a Claude Code command
   <root>/.agents/skills/factory/SKILL.md  a pointer that makes $factory a Codex skill
-  <root>/.claude/skills/planning-brainstorming/SKILL.md  /planning-brainstorming pointer
-  <root>/.agents/skills/planning-brainstorming/SKILL.md  $planning-brainstorming pointer
-  <root>/.claude/agents/<role>.md         the factory's ten agents for Claude Code
-  <root>/.codex/agents/<role>.toml        the factory's ten agents for Codex
+  <root>/.claude/agents/<role>.md         the factory's agents for Claude Code
+  <root>/.codex/agents/<role>.toml        the factory's agents for Codex
 
 Each agent keeps the model, reasoning effort and tools set in its source file
 under agents/factory/. The instruction files keep everything outside their
 block. Other existing files that differ are left alone unless you pass --force;
-when any would be overwritten, nothing is written. After
-installing the factory, run `/factory setup` (`$factory setup` in Codex) once in
-each project.
+when any would be overwritten, nothing is written. Installing never removes a
+skill you deselect. After installing the factory, run `/factory setup`
+(`$factory setup` in Codex) once in each project.
 """
 
 import argparse
@@ -41,8 +45,9 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parent
 FACTORY = SOURCE / "agents" / "factory"
 SKILLS = SOURCE / "skills"
-BUNDLES = SOURCE / "bundles.json"
-WORKFLOWS = ("factory",)
+STACK = "laravel-rust"
+# Installed with every selection: the review agents use them on every job.
+QUALITY = "quality"
 ROLE_FIELDS = ("name", "description", "claude-model", "claude-tools", "claude-effort",
                "codex-model", "codex-reasoning-effort")
 FACTORY_FILES = ("AGENT.md", "LICENSE", "references/skills.md")
@@ -50,75 +55,14 @@ FACTORY_DIRS = ("bin", "templates")
 EXECUTABLE = {"bin/job", "bin/gate", "bin/route", "templates/checks.sh"}
 NOT_ROLES = {"AGENT.md", "SKILL.md", "README.md"}
 SKILLS_HOME = ".ai/skills"
-COMMAND_SKILLS = {"planning-brainstorming"}
 BLOCK_START, BLOCK_END = "<!-- skills:start -->", "<!-- skills:end -->"
+IGNORE_START, IGNORE_END = "# skills:start", "# skills:end"
+# A project whose formatter reads .prettierignore: it has one, or its package.json names one of these.
+PRETTIER_IGNORE_TOOLS = ('"prettier"', '"oxfmt"', '"vite-plus"')
 
 
 class InstallError(Exception):
     pass
-
-
-# ---- Bundles -------------------------------------------------------------------
-
-
-def skill_ids():
-    """Every skill in the library, as <group>/<name>."""
-    return sorted(f"{p.parent.parent.name}/{p.parent.name}" for p in SKILLS.glob("*/*/SKILL.md"))
-
-
-def load_bundles():
-    try:
-        return json.loads(BUNDLES.read_text())
-    except (OSError, json.JSONDecodeError) as e:
-        raise InstallError(f"can't read {BUNDLES.name}: {e}") from e
-
-
-def match(patterns, names, label):
-    """Names matching `*`, `<group>/*` or an exact id. Every pattern must match something."""
-    out = set()
-    for pattern in patterns:
-        found = {n for n in names if pattern == "*" or n == pattern
-                 or (pattern.endswith("/*") and n.startswith(pattern[:-1]))}
-        if not found:
-            raise InstallError(f"{label}: {pattern!r} matches nothing")
-        out |= found
-    return out
-
-
-def expand(name, bundles, seen=()):
-    """(skill ids, workflows) of one bundle, including the bundles it includes."""
-    if name not in bundles:
-        raise InstallError(f"unknown bundle {name!r}; have: {', '.join(sorted(bundles))}")
-    if name in seen:
-        raise InstallError(f"bundle {name!r} includes itself through {' → '.join(seen)}")
-    bundle = bundles[name]
-    skills = match(bundle.get("skills", []), skill_ids(), f"bundle {name}")
-    workflows = match(bundle.get("workflows", []), WORKFLOWS, f"bundle {name}")
-    for included in bundle.get("include", []):
-        more_skills, more_workflows = expand(included, bundles, (*seen, name))
-        skills |= more_skills
-        workflows |= more_workflows
-    return skills, workflows
-
-
-def resolve(names):
-    bundles = load_bundles()
-    skills, workflows = set(), set()
-    for name in names:
-        more_skills, more_workflows = expand(name, bundles)
-        skills |= more_skills
-        workflows |= more_workflows
-    return sorted(skills), sorted(workflows)
-
-
-def listing():
-    bundles = load_bundles()
-    lines = []
-    for name in bundles:
-        skills, workflows = expand(name, bundles)
-        extra = f" + {', '.join(sorted(workflows))}" if workflows else ""
-        lines.append(f"  {name:<10} {len(skills)} skills{extra}. {bundles[name].get('description', '')}")
-    return "Bundles (bundles.json):\n" + "\n".join(lines)
 
 
 # ---- Reading the sources ---------------------------------------------------
@@ -145,6 +89,20 @@ def frontmatter(text, label):
     return fields, text[m.end():]
 
 
+def native(name, group=STACK):
+    """The installed folder of a skill: its name prefixed with its group."""
+    return f"{group}-{name}"
+
+
+def library(group=STACK):
+    """[(name, description)] of every skill in a group, from skills/<group>/<name>/SKILL.md."""
+    out = []
+    for path in sorted((SKILLS / group).glob("*/SKILL.md")):
+        fields, _ = frontmatter(path.read_text(), str(path.relative_to(SOURCE)))
+        out.append((path.parent.name, fields.get("description", "")))
+    return out
+
+
 def roles():
     """(frontmatter, body) of each factory role, from agents/factory/<role>.md."""
     out = []
@@ -167,6 +125,117 @@ def files_under(root):
             raise InstallError(f"{path}: symlinks aren't installed")
         if path.is_file() and "__pycache__" not in path.parts and path.name != ".DS_Store":
             yield path
+
+
+# ---- Choosing ----------------------------------------------------------------
+
+
+def choices():
+    """[(key, description)] offered for installation: every skill, then the factory."""
+    factory, _ = frontmatter((FACTORY / "SKILL.md").read_text(), "SKILL.md")
+    return [(native(name), description) for name, description in library()] + \
+           [("factory", "Workflow: " + factory.get("description", "the software factory"))]
+
+
+def resolve(names):
+    """(skill names, install the factory?) for names given on the command line."""
+    skills = [name for name, _ in library()]
+    chosen, factory = set(), False
+    for raw in names:
+        name = raw.removeprefix(f"{STACK}-")
+        if raw == "all":
+            chosen |= set(skills)
+            factory = True
+        elif raw == "factory":
+            factory = True
+        elif name in skills:
+            chosen.add(name)
+        else:
+            have = ", ".join(skills) or "none yet"
+            raise InstallError(f"unknown skill {raw!r}; Laravel Rust skills: {have}; also: factory, all")
+    return sorted(chosen), factory
+
+
+def listing():
+    rows = choices()
+    width = max(len(key) for key, _ in rows)
+    lines = [f"  {key:<{width}}  {description}" for key, description in rows]
+    always = ", ".join(native(name, QUALITY) for name, _ in library(QUALITY))
+    return "Laravel Rust skills and workflows (skills/laravel-rust/, agents/):\n" + "\n".join(lines) + \
+        f"\nInstalled with any of them (skills/quality/): {always}"
+
+
+def installed(root):
+    """Keys of the choices already installed under root."""
+    home = root / SKILLS_HOME
+    keys = {p.parent.name for p in home.glob("*/SKILL.md")}
+    return keys | ({"factory"} if (home / "factory" / "AGENT.md").exists() else set())
+
+
+def picker_step(key, cursor, chosen, count):
+    """Apply one key press to the checklist. Returns (cursor, chosen, outcome) with outcome
+    None while picking, "done" on enter and "quit" on q or escape."""
+    if key in ("KEY_UP", "k"):
+        return (cursor - 1) % count, chosen, None
+    if key in ("KEY_DOWN", "j"):
+        return (cursor + 1) % count, chosen, None
+    if key == " ":
+        return cursor, chosen ^ {cursor}, None
+    if key == "a":
+        return cursor, (set() if len(chosen) == count else set(range(count))), None
+    if key in ("\n", "\r", "KEY_ENTER"):
+        return cursor, chosen, "done"
+    if key in ("q", "\x1b"):
+        return cursor, chosen, "quit"
+    return cursor, chosen, None
+
+
+def pick(items, preselected):
+    """Show a checklist of items in the terminal. Returns the chosen keys, or None if cancelled."""
+    import curses
+    import os
+    os.environ.setdefault("ESCDELAY", "25")  # a lone escape quits without curses' one-second wait
+
+    def run(screen):
+        curses.curs_set(0)
+        screen.keypad(True)
+        cursor, chosen, top = 0, {i for i, (key, _) in enumerate(items) if key in preselected}, 0
+        hint = "↑/↓ move · space select · a all/none · enter install · q quit"
+        while True:
+            height, width = screen.getmaxyx()
+            rows = max(1, height - 4)
+            top = min(max(top, cursor - rows + 1), cursor)
+            screen.erase()
+            put(screen, 0, "Select what to install", width, curses.A_BOLD)
+            put(screen, 1, hint, width, curses.A_DIM)
+            for line, i in enumerate(range(top, min(len(items), top + rows)), start=3):
+                key, description = items[i]
+                mark = "[x]" if i in chosen else "[ ]"
+                text = f"{'>' if i == cursor else ' '} {mark} {key}  {description}"
+                put(screen, line, text, width, curses.A_REVERSE if i == cursor else 0)
+            screen.refresh()
+            cursor, chosen, outcome = picker_step(read_key(screen), cursor, chosen, len(items))
+            if outcome == "quit":
+                return None
+            if outcome == "done":
+                return [items[i][0] for i in sorted(chosen)]
+
+    return curses.wrapper(run)
+
+
+def put(screen, line, text, width, attr):
+    try:
+        screen.addnstr(line, 0, text, max(0, width - 1), attr)
+    except Exception:  # a terminal too small to draw the line
+        pass
+
+
+def read_key(screen):
+    key = screen.get_wch()
+    if isinstance(key, int):
+        import curses
+        return {curses.KEY_UP: "KEY_UP", curses.KEY_DOWN: "KEY_DOWN", curses.KEY_ENTER: "KEY_ENTER"}.get(key, "")
+    return key
 
 
 # ---- Rendering ---------------------------------------------------------------
@@ -210,20 +279,19 @@ def factory_files():
     return out
 
 
-def skill_files(ids):
-    """(native folder name, relative path, bytes) for each file of each skill."""
+def skill_files(names, group=STACK):
+    """(installed folder, relative path, bytes) for each file of each skill in a group."""
     out = []
-    for skill_id in ids:
-        group, name = skill_id.split("/")
-        skill, native = SKILLS / group / name, f"{group}-{name}"
+    for name in names:
+        skill, folder = SKILLS / group / name, native(name, group)
         for path in files_under(skill):
             data = path.read_bytes()
             if path.name == "SKILL.md" and path.parent == skill:
-                text, count = re.subn(r"^name: .+$", f"name: {native}", data.decode(), count=1, flags=re.M)
+                text, count = re.subn(r"^name: .+$", f"name: {folder}", data.decode(), count=1, flags=re.M)
                 if not count:
                     raise InstallError(f"{path}: no `name:` line")
                 data = text.encode()
-            out.append((native, str(path.relative_to(skill)), data))
+            out.append((folder, str(path.relative_to(skill)), data))
     return out
 
 
@@ -249,17 +317,6 @@ def factory_adapter(user):
     ])
 
 
-def skill_adapter(native, data, user):
-    """Register a library skill with a host without copying its instructions."""
-    fields, _ = frontmatter(data.decode(), native)
-    skill = f"{skills_ref(user)}/{native}"
-    return "\n".join([
-        "---", f"name: {native}", f"description: {json.dumps(fields['description'])}", "---", "",
-        f"Read `{skill}/SKILL.md` in full and follow it for the user's request. "
-        f"Resolve its relative resources from `{skill}/`.", "",
-    ])
-
-
 def plan_factory(files, root, hosts, user):
     bundle = root / SKILLS_HOME / "factory"
     for rel, data in factory_files():
@@ -281,20 +338,17 @@ def plan_factory(files, root, hosts, user):
                 codex_agent(fields, body).encode(), False)
 
 
-def plan(root, hosts, skills, workflows, user):
+def plan(root, hosts, skills, factory, user):
     """Every file to write: {absolute path: (bytes, executable)}."""
     files = {}
-    if "factory" in workflows:
+    if factory:
         plan_factory(files, root, hosts, user)
-    if skills or workflows:
-        files[root / SKILLS_HOME / "catalog.md"] = ((SKILLS / "catalog.md").read_bytes(), False)
-    for native, rel, data in skill_files(skills):
-        files[root / SKILLS_HOME / native / rel] = (data, False)
-        if native in COMMAND_SKILLS and rel == "SKILL.md":
-            adapter = skill_adapter(native, data, user).encode()
-            for host, folder in (("claude", ".claude"), ("codex", ".agents")):
-                if host in hosts:
-                    files[root / folder / "skills" / native / "SKILL.md"] = (adapter, False)
+    if not skills and not factory:
+        return files
+    files[root / SKILLS_HOME / "catalog.md"] = ((SKILLS / "catalog.md").read_bytes(), False)
+    quality = [name for name, _ in library(QUALITY)]
+    for folder, rel, data in skill_files(skills) + skill_files(quality, QUALITY):
+        files[root / SKILLS_HOME / folder / rel] = (data, False)
     return files
 
 
@@ -337,13 +391,15 @@ def skills_block(skills, user, factory):
     when = lambda text: re.sub(r"^use when\s+", "", text, flags=re.I).replace("|", "/")  # noqa: E731
     rows = [f"| `{name}` | {when(description)} |" for name, description in skills.items()]
     lines = [
-        BLOCK_START, "## Skills", "",
+        BLOCK_START, "## Installed skills", "",
         f"Agent skills live in `{where}/`, one folder per skill with a `SKILL.md`. Before work that a skill "
         f"covers, read its `SKILL.md` in full and follow it; these instructions win where they differ. "
-        f"`{where}/catalog.md` indexes them and maps a skill id such as `laravel/actions` to its folder, "
-        "`laravel-actions`; a skill that names another one by its bare name means the same group.", "",
-        "| Skill | Use when |", "|---|---|", *rows,
+        f"`{where}/catalog.md` indexes them and maps a skill id such as `{STACK}/models` to its folder, "
+        f"`{STACK}-models` (and `{QUALITY}/review` to `{QUALITY}-review`); a skill that names another one by "
+        f"its bare name means the same group.", "",
     ]
+    if rows:
+        lines += ["| Skill | Use when |", "|---|---|", *rows]
     if factory:
         lines += ["", f"The software factory runs as `/factory` in Claude Code and `$factory` in Codex; its "
                       f"workflow is `{where}/factory/AGENT.md`."]
@@ -351,9 +407,9 @@ def skills_block(skills, user, factory):
                                BLOCK_END])
 
 
-def merge_block(text, block):
+def merge_block(text, block, start=BLOCK_START, end=BLOCK_END):
     """Replace the managed block, or append it after a blank line."""
-    pattern = re.compile(re.escape(BLOCK_START) + r".*?" + re.escape(BLOCK_END), re.S)
+    pattern = re.compile(re.escape(start) + r".*?" + re.escape(end), re.S)
     if pattern.search(text):
         return pattern.sub(lambda _: block, text, count=1)
     return (text.rstrip("\n") + "\n\n" if text.strip() else "") + block + "\n"
@@ -372,6 +428,44 @@ def plan_instructions(files, root, hosts, user):
         current = path.read_text() if path.exists() else ""
         files[path] = (merge_block(current, block).encode(), False)
     return set(paths)
+
+
+def uses_prettier_ignore(root):
+    if (root / ".prettierignore").exists():
+        return True
+    package = root / "package.json"
+    return package.is_file() and any(tool in package.read_text() for tool in PRETTIER_IGNORE_TOOLS)
+
+
+def plan_format_ignore(files, root, user):
+    """Keep the project's formatter off the installed files. Returns the ignore file's path, if any.
+
+    Installed files are copies the installer owns: formatting them to the project's
+    style would make the next install see them as changed by hand. So in a project
+    whose formatter reads .prettierignore (Prettier, oxfmt, vite-plus), list each
+    installed path in a managed block there.
+    """
+    if user or not uses_prettier_ignore(root):
+        return set()
+    # Whole folders the installer owns, then single files it adds to shared folders (.claude/agents/).
+    # Formatters this targets don't format .toml, so Codex agents need no entry.
+    folders = [f"/{SKILLS_HOME}/", "/.agents/skills/factory/", "/.claude/skills/factory/"]
+    # What this run writes, plus what an earlier run installed, so a partial reinstall keeps every entry.
+    earlier = [root / f.strip("/") / "x" for f in folders if (root / f.strip("/")).is_dir()]
+    earlier += [root / ".claude" / "agents" / f"{fields['name']}.md" for fields, _ in roles()
+                if (root / ".claude" / "agents" / f"{fields['name']}.md").exists()]
+    owned = sorted("/" + p.relative_to(root).as_posix() for p in [*files, *earlier]
+                   if p.suffix != ".toml" and p.name not in ("AGENTS.md", "CLAUDE.md", ".prettierignore"))
+    paths = [f for f in folders if any(o.startswith(f) for o in owned)]
+    paths += [o for o in owned if not any(o.startswith(f) for f in folders)]
+    if not paths:
+        return set()
+    block = "\n".join([IGNORE_START, "# Installed by the skills repository's ./install; edit outside this block.",
+                       *paths, IGNORE_END])
+    path = root / ".prettierignore"
+    current = path.read_text() if path.exists() else ""
+    files[path] = (merge_block(current, block, IGNORE_START, IGNORE_END).encode(), False)
+    return {path}
 
 
 def conflicts(files, merged=frozenset()):
@@ -395,23 +489,26 @@ def write(files):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(prog="install", description=__doc__.split("\n\n")[0])
-    parser.add_argument("bundles", nargs="*", help="bundles from bundles.json, such as basic, web, api or all")
-    parser.add_argument("--list", action="store_true", help="list the bundles and exit")
+    parser.add_argument("names", nargs="*",
+                        help="skills (models or laravel-rust-models), factory, or all; omit to pick in a menu")
+    parser.add_argument("--list", action="store_true", help="list the skills and workflows and exit")
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--project", type=Path, help="install into this project instead of your home directory")
     target.add_argument("--user", action="store_true", help="install into your home directory (the default)")
     parser.add_argument("--host", choices=("claude", "codex", "both"), default="both")
     parser.add_argument("--force", action="store_true", help="overwrite existing files that differ")
-    args = parser.parse_args(argv)
-    if not args.bundles and not args.list:
-        parser.error("name at least one bundle, or run --list to see them")
-    return args
+    return parser.parse_args(argv)
 
 
-def summary(root, skills, workflows, hosts, written, total):
+def interactive():
+    return sys.stdin.isatty() and sys.stdout.isatty()
+
+
+def summary(root, skills, factory, hosts, written, total):
     lines = [f"{written} of {total} files written under {root} ({total - written} already current).",
-             f"Skills: {len(skills)} ({', '.join(sorted({s.split('/')[0] for s in skills})) or 'none'})."]
-    if "factory" in workflows:
+             f"Skills: {', '.join(native(s) for s in skills) or 'none'}.",
+             f"Quality skills: {', '.join(native(name, QUALITY) for name, _ in library(QUALITY))}."]
+    if factory:
         lines.append("Factory installed. In each project, run once:")
         if "claude" in hosts:
             lines.append("  Claude Code:  /factory setup     then  /factory <description>")
@@ -428,15 +525,27 @@ def main(argv):
     root = args.project.expanduser().resolve() if args.project else Path.home()
     if not root.is_dir():
         raise InstallError(f"{root} isn't a directory")
+    names = args.names
+    if not names:
+        if not interactive():
+            raise InstallError("name what to install (see --list), or run in a terminal to pick from a menu")
+        names = pick(choices(), installed(root))
+        if names is None:
+            print("Cancelled; nothing installed.")
+            return
+        if not names:
+            print("Nothing selected; nothing installed.")
+            return
     hosts = ("claude", "codex") if args.host == "both" else (args.host,)
-    skills, workflows = resolve(args.bundles)
-    files = plan(root, hosts, skills, workflows, user=not args.project)
+    skills, factory = resolve(names)
+    files = plan(root, hosts, skills, factory, user=not args.project)
     merged = plan_instructions(files, root, hosts, user=not args.project)
+    merged |= plan_format_ignore(files, root, user=not args.project)
     clashes = conflicts(files, merged)
     if clashes and not args.force:
         raise InstallError("these files exist and differ; rerun with --force to overwrite them:\n  "
                            + "\n  ".join(clashes))
-    print(summary(root, skills, workflows, hosts, write(files), len(files)))
+    print(summary(root, skills, factory, hosts, write(files), len(files)))
 
 
 if __name__ == "__main__":

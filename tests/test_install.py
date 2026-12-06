@@ -1,20 +1,29 @@
-"""./install: one copy of every skill in .ai/skills, command pointers, agents, and instruction blocks."""
+"""./install: one copy of every chosen Laravel Rust skill in .ai/skills, the factory, and instruction blocks.
 
-import json
+The tests run a copy of the installer against a fixture library, so they don't depend on which
+skills skills/laravel-rust/ ships at the moment."""
+
 import os
 import re
 import shutil
 import subprocess
 import tempfile
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10 and older
+    tomllib = None
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-INSTALL = ROOT / "install"
-ROLES = ["approver", "builder", "documenter", "intake", "reviewer-code", "reviewer-security",
-         "reviewer-ui", "reviewer-ux", "spec-writer", "teacher"]
+ROLES = sorted(p.stem for p in (ROOT / "agents" / "factory").glob("*.md")
+               if p.name not in {"AGENT.md", "SKILL.md", "README.md"})
 BLOCK = re.compile(r"<!-- skills:start -->.*?<!-- skills:end -->", re.S)
+FIXTURE = {
+    "models": ("Use when defining or changing Laravel Rust models.", {"examples/user.rs": "pub struct User;\n"}),
+    "handlers": ("Use when writing a Laravel Rust HTTP handler.", {}),
+}
+QUALITY = {"review": ("Use when reviewing a diff.", {"references/checks.md": "# Checks\n"})}
 
 
 def source_fields(role):
@@ -29,9 +38,31 @@ def claude_frontmatter(path):
             if not line.startswith(" ") and ":" in line}
 
 
+def make_source(dest):
+    """A copy of the installer, the factory and the catalog, with the fixture skills."""
+    shutil.copy2(ROOT / "install", dest / "install")
+    shutil.copytree(ROOT / "agents", dest / "agents", ignore=shutil.ignore_patterns("__pycache__"))
+    (dest / "skills").mkdir()
+    shutil.copy2(ROOT / "skills" / "catalog.md", dest / "skills" / "catalog.md")
+    archived = dest / "skills" / "archive" / "laravel" / "actions"
+    archived.mkdir(parents=True)
+    (archived / "SKILL.md").write_text("---\nname: actions\ndescription: Use when archived.\n---\n")
+    groups = [("laravel-rust", FIXTURE), ("quality", QUALITY)]
+    for group, name, (description, extra) in [(g, n, v) for g, skills in groups for n, v in skills.items()]:
+        skill = dest / "skills" / group / name
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").write_text(f"---\nname: {name}\ndescription: {description}\n---\n\n# {name}\n")
+        for rel, text in extra.items():
+            (skill / rel).parent.mkdir(parents=True, exist_ok=True)
+            (skill / rel).write_text(text)
+    return dest / "install"
+
+
 class InstallTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="factory-install-")).resolve()
+        self.tmp = Path(tempfile.mkdtemp(prefix="skills-install-")).resolve()
+        (self.tmp / "source").mkdir()
+        self.installer = make_source(self.tmp / "source")
         self.project = self.tmp / "app"
         self.project.mkdir()
         self.skills = self.project / ".ai" / "skills"
@@ -41,25 +72,79 @@ class InstallTest(unittest.TestCase):
 
     def install(self, *args, check=True, home=None):
         env = {**os.environ, "HOME": str(home or self.tmp / "home")}
-        res = subprocess.run([str(INSTALL), *args], capture_output=True, text=True, env=env)
+        res = subprocess.run([str(self.installer), *args], capture_output=True, text=True, env=env,
+                             stdin=subprocess.DEVNULL)
         if check:
             self.assertEqual(res.returncode, 0, res.stderr)
         return res
 
-    # ---- one copy
+    def installed(self):
+        return {p.parent.name for p in self.skills.glob("*/SKILL.md")}
 
-    def test_every_skill_and_the_factory_have_one_copy_in_ai_skills(self):
-        self.install("all", "--project", str(self.project))
-        installed = {p.parent.name for p in self.skills.glob("*/SKILL.md")}
-        library = {f"{p.parent.parent.name}-{p.parent.name}" for p in (ROOT / "skills").glob("*/*/SKILL.md")}
-        self.assertEqual(installed, library)
+    # ---- choosing
+
+    def test_named_skills_install_alone_with_the_stack_prefix(self):
+        self.install("models", "--project", str(self.project))
+        self.assertEqual(self.installed(), {"laravel-rust-models", "quality-review"})
+        skill = self.skills / "laravel-rust-models"
+        self.assertEqual(claude_frontmatter(skill / "SKILL.md")["name"], "laravel-rust-models")
+        self.assertEqual((skill / "examples/user.rs").read_text(), "pub struct User;\n")
         self.assertTrue((self.skills / "catalog.md").is_file())
-        for folder in (self.project / ".claude" / "skills", self.project / ".agents" / "skills"):
-            self.assertEqual({p.name for p in folder.iterdir()}, {"factory", "planning-brainstorming"},
-                             f"{folder} holds only command pointers")
+        for rel in (".ai/skills/factory", ".claude", ".codex", ".agents"):
+            self.assertFalse((self.project / rel).exists(), rel)
 
-    def test_the_factory_bundle_is_complete_and_runnable(self):
-        self.install("basic", "--project", str(self.project), "--host", "claude")
+    def test_prefixed_names_and_factory_can_be_combined(self):
+        self.install("laravel-rust-handlers", "factory", "--project", str(self.project))
+        self.assertEqual(self.installed(), {"laravel-rust-handlers", "quality-review"})
+        self.assertTrue((self.skills / "factory/AGENT.md").is_file())
+
+    def test_all_installs_every_laravel_rust_skill_and_the_factory_but_nothing_archived(self):
+        self.install("all", "--project", str(self.project))
+        self.assertEqual(self.installed(), {"laravel-rust-models", "laravel-rust-handlers", "quality-review"})
+        self.assertTrue((self.skills / "factory/AGENT.md").is_file())
+        self.assertFalse((self.skills / "laravel-actions").exists())
+        self.assertFalse((self.skills / "archive-laravel").exists())
+
+    def test_unknown_names_are_refused_with_what_exists(self):
+        res = self.install("actions", "--project", str(self.project), check=False)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("unknown skill 'actions'; Laravel Rust skills: handlers, models; also: factory, all", res.stderr)
+        self.assertFalse(self.skills.exists())
+
+    def test_without_names_or_a_terminal_it_asks_for_names(self):
+        res = self.install("--project", str(self.project), check=False)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("run in a terminal to pick from a menu", res.stderr)
+
+    def test_list_shows_the_skills_and_the_factory(self):
+        out = self.install("--list").stdout
+        self.assertRegex(out, r"(?m)^  laravel-rust-handlers\s+Use when writing a Laravel Rust HTTP handler\.$")
+        self.assertRegex(out, r"(?m)^  laravel-rust-models\s+Use when defining")
+        self.assertRegex(out, r"(?m)^  factory\s+Workflow: ")
+        self.assertNotIn("actions", out)
+        self.assertRegex(out, r"(?m)^Installed with any of them \(skills/quality/\): quality-review$")
+        self.assertNotRegex(out, r"(?m)^  quality-review")
+
+    def test_quality_skills_install_with_every_selection(self):
+        for selection in (["models"], ["factory"], ["all"]):
+            project = self.tmp / ("app-" + "-".join(selection))
+            project.mkdir()
+            out = self.install(*selection, "--project", str(project)).stdout
+            skill = project / ".ai/skills/quality-review"
+            self.assertEqual(claude_frontmatter(skill / "SKILL.md")["name"], "quality-review", selection)
+            self.assertEqual((skill / "references/checks.md").read_text(), "# Checks\n", selection)
+            self.assertIn("| `quality-review` | reviewing a diff. |", (project / "AGENTS.md").read_text(), selection)
+            self.assertIn("Quality skills: quality-review.", out, selection)
+
+    def test_nothing_selected_installs_no_quality_skills_either(self):
+        res = self.install("--project", str(self.project), check=False)
+        self.assertEqual(res.returncode, 1)
+        self.assertFalse(self.skills.exists())
+
+    # ---- the factory
+
+    def test_the_factory_is_complete_and_runnable(self):
+        self.install("factory", "--project", str(self.project), "--host", "claude")
         factory = self.skills / "factory"
         for rel in ("AGENT.md", "LICENSE", "references/skills.md", "bin/factorylib/transitions.py",
                     "templates/config.json", "templates/dashboard.html"):
@@ -72,7 +157,7 @@ class InstallTest(unittest.TestCase):
         self.assertIn("job header <job>", res.stdout)
 
     def test_command_pointers_name_the_one_factory(self):
-        self.install("basic", "--project", str(self.project))
+        self.install("factory", "--project", str(self.project))
         for pointer in (self.project / ".claude/skills/factory/SKILL.md", self.project / ".agents/skills/factory/SKILL.md"):
             text = pointer.read_text()
             self.assertIn("name: factory\n", text)
@@ -81,135 +166,9 @@ class InstallTest(unittest.TestCase):
         self.assertIn("allow_implicit_invocation: false",
                       (self.project / ".agents/skills/factory/agents/openai.yaml").read_text())
 
-    def test_skills_are_renamed_with_their_group(self):
-        self.install("basic", "--project", str(self.project))
-        self.assertRegex((self.skills / "quality-review/SKILL.md").read_text(), r"(?m)^name: quality-review$")
-        self.assertRegex((self.skills / "brand-identity/SKILL.md").read_text(), r"(?m)^name: brand-identity$")
-        self.assertTrue((self.skills / "brand-identity/kolors/system.py").is_file())
-        self.assertTrue((self.skills / "quality-security-review/references/LICENSE").is_file())
-        self.assertFalse((self.skills / "nest-actions").exists())
-
-    def test_bundles_combine_and_include_each_other(self):
-        self.install("web", "laravel", "--project", str(self.project))
-        for native in ("frontend-overlays", "next-actions", "javascript-domain-driver", "laravel-actions", "laravel-repositories", "laravel-api-responses",
-                       "quality-simplicity", "typescript-best-practices"):
-            self.assertTrue((self.skills / native / "SKILL.md").is_file(), native)
-        self.assertTrue((self.skills / "laravel-api-responses/templates/ApiResponse.php").is_file())
-
-    def test_web_and_all_install_complete_vite_and_router_skills_once(self):
-        for bundle in ("web", "all"):
-            self.install(bundle, "--project", str(self.project))
-            for skill_id in ("vite/configuration", "react-router/routing"):
-                with self.subTest(bundle=bundle, skill=skill_id):
-                    source = ROOT / "skills" / skill_id
-                    native = skill_id.replace("/", "-")
-                    installed = self.skills / native
-                    sources = {str(path.relative_to(source)): path for path in source.rglob("*")
-                               if path.is_file()}
-                    self.assertTrue({"SKILL.md", "LICENSE"} <= set(sources))
-                    self.assertEqual({str(path.relative_to(installed)) for path in installed.rglob("*")
-                                      if path.is_file()}, set(sources))
-                    for rel, path in sources.items():
-                        expected = path.read_bytes()
-                        if rel == "SKILL.md":
-                            expected = re.sub(r"^name: .+$", f"name: {native}", expected.decode(),
-                                              count=1, flags=re.M).encode()
-                        self.assertEqual((installed / rel).read_bytes(), expected, rel)
-                    self.assertEqual(claude_frontmatter(installed / "SKILL.md")["name"], native)
-                    for host in (".claude", ".agents"):
-                        self.assertFalse((self.project / host / "skills" / native).exists())
-                    for name in ("AGENTS.md", "CLAUDE.md"):
-                        self.assertIn(f"| `{native}` |", (self.project / name).read_text())
-
-    def test_planning_installs_standalone_and_is_also_in_all(self):
-        self.install("planning", "--project", str(self.project))
-        installed = {p.parent.name for p in self.skills.glob("*/SKILL.md")}
-        self.assertEqual(installed, {"planning-brainstorming"})
-        skill = self.skills / "planning-brainstorming"
-        self.assertEqual(claude_frontmatter(skill / "SKILL.md")["name"], "planning-brainstorming")
-        self.assertEqual((skill / "LICENSE").read_bytes(),
-                         (ROOT / "skills/planning/brainstorming/LICENSE").read_bytes())
-        description = claude_frontmatter(skill / "SKILL.md")["description"]
-        for host in (".claude", ".agents"):
-            pointer = self.project / host / "skills/planning-brainstorming/SKILL.md"
-            fields = claude_frontmatter(pointer)
-            self.assertEqual(fields["name"], "planning-brainstorming")
-            self.assertEqual(json.loads(fields["description"]), description)
-            self.assertNotIn("disable-model-invocation", fields)
-            text = pointer.read_text()
-            self.assertIn("Read `.ai/skills/planning-brainstorming/SKILL.md` in full", text)
-            self.assertNotIn("## Grill the idea", text, "keep the actual instructions in one copy")
-        self.assertFalse((self.project / ".agents/skills/planning-brainstorming/agents/openai.yaml").exists())
-        for name in ("AGENTS.md", "CLAUDE.md"):
-            instructions = (self.project / name).read_text()
-            self.assertIn("| `planning-brainstorming` |", instructions)
-            self.assertNotIn(".ai/skills/factory/AGENT.md", instructions)
-        for rel in (".ai/skills/factory", ".claude/agents", ".codex/agents",
-                    ".claude/skills/factory", ".agents/skills/factory"):
-            self.assertFalse((self.project / rel).exists(), rel)
-
-        before = (skill / "SKILL.md").read_bytes()
-        self.install("all", "--project", str(self.project))
-        self.assertEqual((skill / "SKILL.md").read_bytes(), before)
-        self.assertTrue((self.skills / "factory/AGENT.md").is_file())
-        self.assertFalse((self.skills / "planning-grilling").exists())
-
-    def test_planning_registers_only_the_selected_host(self):
-        for host, folder, other in (("claude", ".claude", ".agents"), ("codex", ".agents", ".claude")):
-            with self.subTest(host=host):
-                project = self.tmp / host
-                project.mkdir()
-                self.install("planning", "--project", str(project), "--host", host)
-                self.assertTrue((project / folder / "skills/planning-brainstorming/SKILL.md").is_file())
-                self.assertFalse((project / other).exists())
-
-    def test_bundles_without_planning_do_not_register_brainstorming(self):
-        self.install("knowledge", "--project", str(self.project))
-        for host in (".claude", ".agents"):
-            self.assertFalse((self.project / host / "skills/planning-brainstorming").exists())
-
-    def test_reinstall_adds_missing_brainstorming_registration_without_changing_its_skill(self):
-        self.install("planning", "--project", str(self.project))
-        before = (self.skills / "planning-brainstorming/SKILL.md").read_bytes()
-        for host in (".claude", ".agents"):
-            shutil.rmtree(self.project / host / "skills")
-        self.install("planning", "--project", str(self.project))
-        self.assertEqual((self.skills / "planning-brainstorming/SKILL.md").read_bytes(), before)
-        for host in (".claude", ".agents"):
-            self.assertTrue((self.project / host / "skills/planning-brainstorming/SKILL.md").is_file())
-        self.assertIn("0 of", self.install("planning", "--project", str(self.project)).stdout)
-
-    def test_modified_brainstorming_registration_needs_force(self):
-        self.install("planning", "--project", str(self.project))
-        pointer = self.project / ".agents/skills/planning-brainstorming/SKILL.md"
-        pointer.write_text("mine\n")
-        res = self.install("planning", "--project", str(self.project), check=False)
-        self.assertEqual(res.returncode, 1)
-        self.assertIn(str(pointer), res.stderr)
-        self.assertEqual(pointer.read_text(), "mine\n")
-        self.install("planning", "--project", str(self.project), "--force")
-        self.assertIn("Read `.ai/skills/planning-brainstorming/SKILL.md` in full", pointer.read_text())
-
-    def test_learning_installs_without_factory_and_basic_adds_both_teacher_formats(self):
-        self.install("knowledge", "--project", str(self.project))
-        installed = {p.parent.name for p in self.skills.glob("*/SKILL.md")}
-        self.assertEqual(installed, {"knowledge-learning"})
-        self.assertFalse((self.skills / "factory").exists())
-        self.assertFalse((self.project / "Knowledge").exists(), "installing never invents lessons")
-        for name in ("AGENTS.md", "CLAUDE.md"):
-            self.assertIn("| `knowledge-learning` |", (self.project / name).read_text())
-
-        self.install("basic", "--project", str(self.project))
-        for path in (self.project / ".claude/agents/teacher.md",
-                     self.project / ".codex/agents/teacher.toml"):
-            self.assertTrue(path.is_file(), path)
-        self.assertTrue((self.skills / "knowledge-learning/SKILL.md").is_file())
-        self.assertFalse((self.project / "Knowledge").exists())
-
-    # ---- agents
-
+    @unittest.skipIf(tomllib is None, "reading the Codex TOML needs Python 3.11's tomllib")
     def test_agents_keep_their_models_effort_and_tools(self):
-        self.install("basic", "--project", str(self.project))
+        self.install("factory", "--project", str(self.project))
         for role in ROLES:
             src = source_fields(role)
             claude = claude_frontmatter(self.project / ".claude/agents" / f"{role}.md")
@@ -221,7 +180,7 @@ class InstallTest(unittest.TestCase):
             self.assertIn("## ", codex["developer_instructions"])
 
     def test_builder_hook_runs_the_gate_from_ai_skills(self):
-        self.install("basic", "--project", str(self.project))
+        self.install("factory", "--project", str(self.project))
         builder = (self.project / ".claude/agents/builder.md").read_text()
         self.assertIn("""command: '"$CLAUDE_PROJECT_DIR"/.ai/skills/factory/bin/gate --hook'""", builder)
         self.assertNotIn("hooks:", (self.project / ".claude/agents/reviewer-code.md").read_text())
@@ -229,34 +188,60 @@ class InstallTest(unittest.TestCase):
     # ---- instruction files
 
     def test_instruction_files_point_at_the_skills_and_keep_their_text(self):
-        (self.project / "AGENTS.md").write_text("# App\n\nRun pnpm test.\n")
-        self.install("laravel", "--project", str(self.project))
+        (self.project / "AGENTS.md").write_text("# App\n\nRun cargo test.\n")
+        self.install("all", "--project", str(self.project))
         for name in ("AGENTS.md", "CLAUDE.md"):
             text = (self.project / name).read_text()
             self.assertEqual(len(BLOCK.findall(text)), 1, name)
             self.assertIn("Agent skills live in `.ai/skills/`", text)
-            self.assertIn("| `laravel-actions` | creating, refactoring, or reviewing a Laravel action", text)
+            self.assertIn("| `laravel-rust-models` | defining or changing Laravel Rust models. |", text)
             self.assertIn("`.ai/skills/factory/AGENT.md`", text)
             self.assertNotIn("| `factory` |", text)
-        self.assertTrue((self.project / "AGENTS.md").read_text().startswith("# App\n\nRun pnpm test.\n\n<!-- skills:start -->"))
+        self.assertTrue((self.project / "AGENTS.md").read_text().startswith("# App\n\nRun cargo test.\n\n<!-- skills:start -->"))
 
-    def test_reinstalling_replaces_the_block_and_lists_every_installed_skill(self):
-        self.install("basic", "--project", str(self.project))
-        self.assertIn("0 of", self.install("basic", "--project", str(self.project)).stdout)
-        self.install("api", "--project", str(self.project))
+    def test_the_block_heading_does_not_repeat_the_project_s_own_skills_heading(self):
+        (self.project / "AGENTS.md").write_text("# App\n\n## Skills\n\nThe official skills.\n")
+        self.install("all", "--project", str(self.project))
+        text = (self.project / "AGENTS.md").read_text()
+        self.assertEqual(text.count("\n## Skills\n"), 1, "only the project's own heading")
+        self.assertIn("<!-- skills:start -->\n## Installed skills\n", text)
+
+    def test_a_formatter_that_reads_prettierignore_is_kept_off_installed_files(self):
+        (self.project / "package.json").write_text('{"devDependencies": {"vite-plus": "^1.0.0"}}\n')
+        (self.project / ".prettierignore").write_text("dist/\n")
+        self.install("all", "--project", str(self.project))
+        text = (self.project / ".prettierignore").read_text()
+        self.assertTrue(text.startswith("dist/\n\n# skills:start\n"), text)
+        for line in ("/.ai/skills/", "/.agents/skills/factory/", "/.claude/skills/factory/",
+                     "/.claude/agents/builder.md", "/.claude/agents/spec-writer.md"):
+            self.assertIn(f"\n{line}\n", text)
+        self.assertNotIn(".codex", text)
+        self.assertNotIn("AGENTS.md", text)
+        self.install("models", "--project", str(self.project))
+        self.assertEqual((self.project / ".prettierignore").read_text(), text, "a partial reinstall keeps every entry")
+
+    def test_no_prettierignore_without_a_formatter_that_reads_it(self):
+        (self.project / "package.json").write_text('{"devDependencies": {"eslint": "^9.0.0"}}\n')
+        self.install("all", "--project", str(self.project))
+        self.assertFalse((self.project / ".prettierignore").exists())
+
+    def test_reinstalling_keeps_earlier_skills_in_the_block(self):
+        self.install("models", "--project", str(self.project))
+        self.assertIn("0 of", self.install("models", "--project", str(self.project)).stdout)
+        self.install("handlers", "--project", str(self.project))
         text = (self.project / "AGENTS.md").read_text()
         self.assertEqual(len(BLOCK.findall(text)), 1)
-        self.assertIn("| `nest-actions` |", text)
-        self.assertIn("| `brand-identity` |", text)
+        self.assertIn("| `laravel-rust-models` |", text)
+        self.assertIn("| `laravel-rust-handlers` |", text)
 
     def test_a_claude_md_that_imports_agents_md_gets_no_second_block(self):
         (self.project / "CLAUDE.md").write_text("@AGENTS.md\n")
-        self.install("basic", "--project", str(self.project), "--host", "claude")
+        self.install("all", "--project", str(self.project), "--host", "claude")
         self.assertEqual((self.project / "CLAUDE.md").read_text(), "@AGENTS.md\n")
         self.assertEqual(len(BLOCK.findall((self.project / "AGENTS.md").read_text())), 1)
 
     def test_one_host_writes_only_its_instruction_file(self):
-        self.install("basic", "--project", str(self.project), "--host", "codex")
+        self.install("all", "--project", str(self.project), "--host", "codex")
         self.assertTrue((self.project / "AGENTS.md").is_file())
         self.assertFalse((self.project / "CLAUDE.md").exists())
         self.assertFalse((self.project / ".claude").exists())
@@ -265,46 +250,26 @@ class InstallTest(unittest.TestCase):
     def test_user_install_uses_home_paths(self):
         home = self.tmp / "home"
         home.mkdir()
-        self.install("basic", home=home)
-        self.assertTrue((home / ".ai/skills/quality-review/SKILL.md").is_file())
+        self.install("all", home=home)
+        self.assertTrue((home / ".ai/skills/laravel-rust-models/SKILL.md").is_file())
         self.assertIn("Read `~/.ai/skills/factory/AGENT.md`", (home / ".claude/skills/factory/SKILL.md").read_text())
-        for host in (".claude", ".agents"):
-            pointer = home / host / "skills/planning-brainstorming/SKILL.md"
-            self.assertIn("Read `~/.ai/skills/planning-brainstorming/SKILL.md` in full", pointer.read_text())
         self.assertIn('"$HOME"/.ai/skills/factory/bin/gate --hook', (home / ".claude/agents/builder.md").read_text())
         for path in (home / ".claude/CLAUDE.md", home / ".codex/AGENTS.md"):
             self.assertIn("Agent skills live in `~/.ai/skills/`", path.read_text(), path)
 
-    # ---- the rest
-
     def test_conflicts_need_force_but_instruction_files_merge(self):
-        self.install("basic", "--project", str(self.project))
+        self.install("all", "--project", str(self.project))
         agent = self.project / ".claude/agents/builder.md"
         agent.write_text("mine\n")
         (self.project / "AGENTS.md").write_text("# Changed by hand\n")
-        res = self.install("basic", "--project", str(self.project), check=False)
+        res = self.install("all", "--project", str(self.project), check=False)
         self.assertEqual(res.returncode, 1)
         self.assertIn(str(agent), res.stderr)
         self.assertNotIn("AGENTS.md", res.stderr)
         self.assertEqual(agent.read_text(), "mine\n")
-        self.install("basic", "--project", str(self.project), "--force")
+        self.install("all", "--project", str(self.project), "--force")
         self.assertIn("name: builder", agent.read_text())
         self.assertTrue((self.project / "AGENTS.md").read_text().startswith("# Changed by hand\n"))
-
-    def test_list_shows_the_bundles(self):
-        out = self.install("--list").stdout
-        for name in ("planning", "knowledge", "basic", "web", "laravel", "api", "all"):
-            self.assertRegex(out, rf"(?m)^  {name}\s+\d+ skills")
-
-    def test_a_bundle_is_required(self):
-        res = self.install("--project", str(self.project), check=False)
-        self.assertEqual(res.returncode, 2)
-        self.assertIn("name at least one bundle", res.stderr)
-
-    def test_unknown_bundle_is_refused(self):
-        res = self.install("rails", "--project", str(self.project), check=False)
-        self.assertEqual(res.returncode, 1)
-        self.assertIn("unknown bundle 'rails'; have: all, api, basic, knowledge, laravel, planning, web", res.stderr)
 
 
 if __name__ == "__main__":
