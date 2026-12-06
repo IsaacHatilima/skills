@@ -1,6 +1,6 @@
 ---
 name: brainstorming
-description: Use when a person wants to brainstorm an idea, feature or design, asks to be grilled or interviewed about it, or needs to work through intent, approaches and unresolved decisions before implementation. Combines brainstorming with rounds of probing questions and recommended answers. Skip fully specified changes that are already authorized.
+description: Use when a person wants to brainstorm an idea, feature or design, asks to be grilled or interviewed about it, or needs to work through intent, approaches and unresolved decisions before implementation. Combines brainstorming with probing questions, asked one at a time with a recommended answer. Skip fully specified changes that are already authorized.
 ---
 
 # Brainstorming
@@ -27,7 +27,7 @@ When they have supplied a detailed request, briefly play back what they want, wh
 
 When the purpose is unclear, ask one open question in their own terms. Do not attach a menu of guessed motivations. For a bakery website, whether visitors should decide to stop by or place orders changes the entire design; find that out before discussing frameworks.
 
-Once the purpose is clear, map the unsettled decisions and start the grilling rounds below. Do not repeat discovery questions when the person has already explained the purpose.
+Once the purpose is clear, map the unsettled decisions and start grilling them as below. Do not repeat discovery questions when the person has already explained the purpose.
 
 If they did not ask for a design discussion, let them opt out and have you proceed with reasonable assumptions. If they say to dive in, stop interviewing, state the significant assumptions and continue within their authorization. Do not keep a design-approval gate after they have opted out.
 
@@ -35,21 +35,24 @@ If they did not ask for a design discussion, let them opt out and have you proce
 
 Map the idea as a **design tree**: each decision unlocks decisions that depend on it. Keep track of what is settled, what the person explicitly delegated to you, and what is still open. Probe assumptions, conflicting requirements, failure cases and tradeoffs rather than simply collecting preferences. Challenge a weak answer respectfully by showing the concrete consequence.
 
-Work through the tree in **rounds**. The current frontier is every consequential question whose prerequisites are already settled. Ask that frontier together, most important first, and wait for the person's answers before asking dependent questions. If a question depends on another answer in the round, it belongs in a later round.
+Ask **one question at a time**. The current frontier is every consequential question whose prerequisites are already settled; ask the most important one on it. After each answer, update the tree and choose the next question again, because an answer can settle, add or invalidate branches.
 
 Each question should change what gets built and be something neither the request nor the project answers. Build it on their last answer or something you found. State the consequence when it is not obvious. Give concrete choices where useful and a recommended answer with a reason, phrased so "yes" accepts your recommendation.
 
-```text
-Q1 — <decision>: <question, choices and the consequence that matters>
-Recommended: <answer and why>. Reply "yes" to accept it.
+For example: voting closes before a meeting, and two people joined this month. Whether someone who joins after voting opens gets a vote changes eligibility; it is more useful to ask about that concrete case than to ask for a list of business rules.
 
-Q2 — <another decision whose prerequisites are settled>: <question>
+```text
+<decision>: <question, choices and the consequence that matters>
 Recommended: <answer and why>. Reply "yes" to accept it.
 ```
 
-After each round, briefly play back the settled decisions, update the tree and ask the next frontier. A new answer may expose another branch or invalidate a proposal; explain that connection instead of starting an unrelated checklist. Do not reopen confirmed choices without new evidence or a changed requirement.
+Then follow the person's reply:
 
-For example: voting closes before a meeting, and two people joined this month. Whether someone who joins mid-round gets a vote changes eligibility; it is more useful to ask about that concrete case than to ask for a list of business rules.
+- A plain "yes" or a direct answer settles the question. Acknowledge it in one line and ask the next question. Do not recap every settled decision after each answer.
+- Pushback, a counter-question or a wish to talk it over keeps the conversation on that question. Answer them, show the concrete consequence, and revise your recommendation if they change your mind, until the question is settled or explicitly delegated. Do not move on to another question in the meantime.
+- If an answer exposes another branch or invalidates an earlier proposal, say so in the acknowledgement rather than starting an unrelated checklist. Do not reopen confirmed choices without new evidence or a changed requirement.
+
+Every few decisions, and whenever a branch of the tree closes, play back the settled decisions so far as a numbered list so the person can correct any of them.
 
 Cover the territory that matters, without reading out a questionnaire:
 
@@ -108,7 +111,7 @@ Resolve the findings according to who can answer them:
 
 - Already answered by the conversation or project: put the answer in the design.
 - A reasonable implementation choice: settle it and label it as your call.
-- A consequential decision only the person can make: bring those questions back together, most important first, then update the design with their answers.
+- A consequential decision only the person can make: ask the person, one question at a time and most important first, as in grilling, then update the design with their answers.
 
 Keep this check bounded. It should close real gaps, not start an endless interview or review loop. A small design normally needs only your own consistency check.
 
