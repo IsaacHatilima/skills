@@ -1,4 +1,4 @@
-"""./install: one copy of every chosen Laravel Rust skill in .ai/skills, the factory, and instruction blocks.
+"""./install: one copy of every chosen skill in .ai/skills, the factory, and instruction blocks.
 
 The tests run a copy of the installer against a fixture library, so they don't depend on which
 skills skills/laravel-rust/ ships at the moment."""
@@ -24,6 +24,8 @@ FIXTURE = {
     "handlers": ("Use when writing a Laravel Rust HTTP handler.", {}),
 }
 QUALITY = {"review": ("Use when reviewing a diff.", {"references/checks.md": "# Checks\n"})}
+PLANNING = {"brainstorming": ("Use when brainstorming an idea.", {"LICENSE": "MIT License\n"})}
+KNOWLEDGE = {"learning": ("Use when retrieving or recording lessons.", {})}
 
 
 def source_fields(role):
@@ -47,7 +49,7 @@ def make_source(dest):
     archived = dest / "skills" / "archive" / "laravel" / "actions"
     archived.mkdir(parents=True)
     (archived / "SKILL.md").write_text("---\nname: actions\ndescription: Use when archived.\n---\n")
-    groups = [("laravel-rust", FIXTURE), ("quality", QUALITY)]
+    groups = [("laravel-rust", FIXTURE), ("planning", PLANNING), ("knowledge", KNOWLEDGE), ("quality", QUALITY)]
     for group, name, (description, extra) in [(g, n, v) for g, skills in groups for n, v in skills.items()]:
         skill = dest / "skills" / group / name
         skill.mkdir(parents=True)
@@ -98,9 +100,18 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(self.installed(), {"laravel-rust-handlers", "quality-review"})
         self.assertTrue((self.skills / "factory/AGENT.md").is_file())
 
-    def test_all_installs_every_laravel_rust_skill_and_the_factory_but_nothing_archived(self):
+    def test_skills_outside_the_stack_install_under_their_group_prefix(self):
+        self.install("planning-brainstorming", "learning", "--project", str(self.project))
+        self.assertEqual(self.installed(), {"planning-brainstorming", "knowledge-learning", "quality-review"})
+        for name in ("planning-brainstorming", "knowledge-learning"):
+            self.assertEqual(claude_frontmatter(self.skills / name / "SKILL.md")["name"], name)
+        self.assertEqual((self.skills / "planning-brainstorming/LICENSE").read_text(), "MIT License\n")
+        self.assertIn("| `knowledge-learning` | retrieving or recording lessons. |", (self.project / "AGENTS.md").read_text())
+
+    def test_all_installs_every_offered_skill_and_the_factory_but_nothing_archived(self):
         self.install("all", "--project", str(self.project))
-        self.assertEqual(self.installed(), {"laravel-rust-models", "laravel-rust-handlers", "quality-review"})
+        self.assertEqual(self.installed(), {"laravel-rust-models", "laravel-rust-handlers", "planning-brainstorming",
+                                            "knowledge-learning", "quality-review"})
         self.assertTrue((self.skills / "factory/AGENT.md").is_file())
         self.assertFalse((self.skills / "laravel-actions").exists())
         self.assertFalse((self.skills / "archive-laravel").exists())
@@ -108,7 +119,8 @@ class InstallTest(unittest.TestCase):
     def test_unknown_names_are_refused_with_what_exists(self):
         res = self.install("actions", "--project", str(self.project), check=False)
         self.assertEqual(res.returncode, 1)
-        self.assertIn("unknown skill 'actions'; Laravel Rust skills: handlers, models; also: factory, all", res.stderr)
+        self.assertIn("unknown skill 'actions'; skills: knowledge-learning, laravel-rust-handlers, laravel-rust-models, "
+                      "planning-brainstorming; also: factory, all", res.stderr)
         self.assertFalse(self.skills.exists())
 
     def test_without_names_or_a_terminal_it_asks_for_names(self):
@@ -120,6 +132,9 @@ class InstallTest(unittest.TestCase):
         out = self.install("--list").stdout
         self.assertRegex(out, r"(?m)^  laravel-rust-handlers\s+Use when writing a Laravel Rust HTTP handler\.$")
         self.assertRegex(out, r"(?m)^  laravel-rust-models\s+Use when defining")
+        self.assertRegex(out, r"(?m)^  planning-brainstorming\s+Use when brainstorming")
+        self.assertRegex(out, r"(?m)^  knowledge-learning\s+Use when retrieving")
+        self.assertRegex(out, r"(?m)^Skills and workflows \(skills/laravel-rust/, skills/planning/, skills/knowledge/, agents/\):$")
         self.assertRegex(out, r"(?m)^  factory\s+Workflow: ")
         self.assertNotIn("actions", out)
         self.assertRegex(out, r"(?m)^Installed with any of them \(skills/quality/\): quality-review$")

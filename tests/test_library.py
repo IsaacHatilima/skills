@@ -1,4 +1,4 @@
-"""The skill library (Laravel Rust and quality) stays consistent, and the install checklist handles its keys."""
+"""The skill library (Laravel Rust, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
 
 import importlib.machinery
 import importlib.util
@@ -18,7 +18,8 @@ def load_installer():
     return module
 
 
-GROUPS = ("laravel-rust", "quality")
+GROUPS = ("laravel-rust", "planning", "knowledge", "quality")
+OFFERED = ("laravel-rust", "planning", "knowledge")
 
 
 def skill_dirs(groups=GROUPS):
@@ -40,7 +41,7 @@ class LibraryTest(unittest.TestCase):
         catalog = (SKILLS / "catalog.md").read_text()
         for skill in skill_dirs():
             text = (skill / "SKILL.md").read_text()
-            for group, name in re.findall(r"`(laravel-rust|quality|laravel|nest|javascript|typescript)/([a-z-]+)`", text):
+            for group, name in re.findall(r"`(laravel-rust|planning|knowledge|quality|laravel|nest|javascript|typescript)/([a-z-]+)`", text):
                 self.assertIn(f"| {group}/{name} |", catalog, f"{skill.parent.name}/{skill.name} names {group}/{name}")
 
     def test_every_catalog_entry_exists(self):
@@ -63,9 +64,14 @@ class LibraryTest(unittest.TestCase):
                 if not target.startswith("http"):
                     self.assertTrue((skill / target).exists(), f"{skill.name}: {target}")
 
-    def test_the_installer_offers_exactly_the_laravel_rust_skills_and_the_factory(self):
+    def test_the_installer_offers_the_stack_planning_and_knowledge_skills_and_the_factory(self):
         keys = [key for key, _ in load_installer().choices()]
-        self.assertEqual(keys, [f"laravel-rust-{p.name}" for p in skill_dirs(["laravel-rust"])] + ["factory"])
+        expected = [f"{group}-{p.name}" for group in OFFERED for p in skill_dirs([group])]
+        self.assertEqual(keys, expected + ["factory"])
+
+    def test_the_factory_s_skill_names_are_offered(self):
+        keys = {key for key, _ in load_installer().choices()}
+        self.assertLessEqual({"planning-brainstorming", "knowledge-learning"}, keys)
 
 
 class PickerTest(unittest.TestCase):

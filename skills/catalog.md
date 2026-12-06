@@ -1,10 +1,10 @@
-# Laravel Rust skill catalog
+# Skill catalog
 
 Any workflow can select skills from this library. Selection depends on its task and required capabilities; the invoking workflow defines its own steps, roles, report paths, and completion rules.
 
 ## Resolve skill files
 
-Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. The quality skills are installed with every selection. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
+Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, planning and knowledge skills are installed when picked; the quality skills are installed with every selection. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
 
 Resolve a selected skill in this order:
 
@@ -17,7 +17,7 @@ Report a missing required skill through the invoking workflow's blocked/reportin
 
 ## Skill ids
 
-A skill id is `<group>/<name>`, its folder path under the library root: `laravel-rust/<name>` or `quality/<name>`. Installed, it becomes `<group>-<name>`.
+A skill id is `<group>/<name>`, its folder path under the library root: `laravel-rust/<name>`, `planning/<name>`, `knowledge/<name>` or `quality/<name>`. Installed, it becomes `<group>-<name>`.
 
 ## Laravel Rust
 
@@ -35,6 +35,20 @@ A skill id is `<group>/<name>`, its folder path under the library root: `laravel
 | laravel-rust/security | `laravel-rust/security/SKILL.md` | Reviewing a Laravel Rust change for security or preparing a deploy: privileged fields, secrets, raw SQL, sessions, CSRF and webhooks, CORS, tokens, rate limits, uploads, proxies, and production configuration. |
 | laravel-rust/tests | `laravel-rust/tests/SKILL.md` | Writing, choosing, or running Laravel Rust tests: the owner, other-user and guest access matrix, validation errors, Inertia props, database state, or direct tests of shared actions. |
 | laravel-rust/validation | `laravel-rust/validation/SKILL.md` | Adding or changing a `#[laravel::input]` or `#[laravel::query]` struct, its rules, who may submit it, or filters, sorting, and pagination. |
+
+## Planning
+
+Interactive skills that need the person in the conversation. Never assign them to unattended job agents.
+
+| Skill id | Canonical path | Use when |
+|---|---|---|
+| planning/brainstorming | `planning/brainstorming/SKILL.md` | Brainstorming an idea, feature or design, or asking to be grilled: explore intent and approaches, settle decisions one question at a time with a recommendation, and write an agreed design. Runs outside Factory. Skip fully specified, authorized changes. |
+
+## Knowledge
+
+| Skill id | Canonical path | Use when |
+|---|---|---|
+| knowledge/learning | `knowledge/learning/SKILL.md` | Finding relevant prior lessons or recording reusable reasoning from explicitly verified fixes or dismissed findings in a grouped project knowledge index. The factory uses it when installed. |
 
 ## Quality
 
