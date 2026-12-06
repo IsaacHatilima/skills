@@ -41,7 +41,7 @@ Project guidance takes precedence over skill defaults. Skills never widen what y
 
 2. In round 1, run the setup AGENTS.md gives for a fresh checkout (installing dependencies, copying env files) in the worktree.
 
-3. In round 1, run each package's scaffold strategy from the spec, with exactly the commands it names, and no other generator. Run domain-driver only through the header's domain-driver command, from the app root in the worktree, and never in a PHP Laravel app (one with `artisan`). If domain-driver prints a `Stack:` that differs from the spec, stop and write BLOCKED. Commit exactly what the commands wrote, plus only the moves the strategy lists, as `Scaffold <feature> with <tool>`, so reviewers can see what the generator produced. Apply the spec's Delete list in the next commit, naming each removed file in its message, then rewrite what Keep says to rewrite and do Then, then implement. Leave no generated file, route hint or policy the feature doesn't use. With a manual strategy, or when nothing needs generating, make no scaffold commit.
+3. In round 1, run each package's scaffold strategy from the spec, with exactly the commands it names, and no other generator. Run domain-driver only through the header's domain-driver command, from the app root in the worktree, and never in a PHP Laravel app (one with `artisan`). If domain-driver prints a `Stack:` that differs from the spec, stop and write BLOCKED. Commit exactly what the commands wrote, plus only the moves the strategy lists, as `Scaffold <feature> with <tool>`, so reviewers can see what the generator produced. Apply the spec's Delete list in the next commit, with a short subject such as `Delete unused <feature> scaffolding` and each removed file listed in the commit body, then rewrite what Keep says to rewrite and do Then, then implement. Leave no generated file, route hint or policy the feature doesn't use. With a manual strategy, or when nothing needs generating, make no scaffold commit.
 
 4. Implement the spec with the selected architecture and stack skills. Follow the stack's actions skill for the operation layer, such as `laravel-rust/actions`. Let the selected generator create the files the plan gives it; create files by hand only under the declared manual strategy or where it doesn't reach. Record any extra generation in build.md.
 
@@ -77,7 +77,7 @@ Last, after your final change and before you write `STATUS: READY`, run the head
 
 - Write build.md's `## Run` section: the exact commands, run from the worktree, that start the app and any API or fixture for this job, against the job database when there is one, with `<port>` and `<port+5>` for the ports (for example `DATABASE_URL=<server URL>/<job database> <run command> --port <port>`). Reviewers run it as written on their own ports, so it takes ports and allowed origins from arguments or environment variables. Try it once yourself on your port.
 
-- Use the browser workflow AGENTS.md prescribes, otherwise the header's browser command (written `<browser>` here; run `<browser> skills get core` first). Don't use other browser or preview tools: other jobs share their tabs, and their snapshots cost far more tokens. Pass `--session <job-id>-builder` on every call and close it with `<browser> --session <job-id>-builder close`. Exercise only interactions the project's test workflow allows.
+- Use the browser workflow AGENTS.md prescribes, otherwise the header's browser command (written `<browser>` here; run `<browser> skills get core` first). Don't use other browser or preview tools: other jobs share their tabs, and their snapshots cost far more tokens. Pass the header's browser session as `--session <session>` on every call, whatever workflow you use: browser sessions are shared by every project on this machine, and another project's job can have the same id. Close it with `<browser> --session <session> close` before you finish, even when a check fails. Exercise only interactions the project's test workflow allows.
 
 - Before you write build.md, stop every server you started, by the PID listening on your ports (`lsof -tiTCP:<port> -sTCP:LISTEN`), never by process name: other jobs run dev servers too. The factory stops any you leave behind in your worktree when your stage ends.
 
@@ -85,7 +85,7 @@ Last, after your final change and before you write `STATUS: READY`, run the head
 
 ## Commit, push, PR
 
-- Commit each coherent, independently reviewable step before starting the next, with its tests in the same commit and its focused checks passing. Split by purpose, not line count, keeping tightly coupled changes together; don't save a large feature for one final commit. Use short one-line messages in the style of `git log --oneline`.
+- Commit each coherent, independently reviewable step before starting the next, with its tests in the same commit and its focused checks passing. Split by purpose, not line count, keeping tightly coupled changes together; don't save a large feature for one final commit. Keep each subject under 72 characters, in the style of `git log --oneline`; put any detail, such as a list of files, in the body after a blank line.
 
 - Stage explicit paths, never `git add -A` or `git add .`. Leave the tree clean: `git status --porcelain` prints nothing when you finish.
 

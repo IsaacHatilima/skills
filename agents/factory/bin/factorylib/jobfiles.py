@@ -1,6 +1,7 @@
 """Job folders, job.json, and the first lines and sections agents leave in their files."""
 
 import fcntl
+import hashlib
 import json
 import re
 from contextlib import contextmanager
@@ -131,6 +132,18 @@ def job_ports(job):
     return range(start, start + ports["step"])
 
 
+def browser_session(job, role):
+    """The browser session for one role of one job, unique across projects on this machine.
+
+    Browser sessions are global per user and job ids restart at 001 in every project, so the
+    name carries the project folder's name and a short hash of its path.
+    """
+    root = repo()
+    name = re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-") or "project"
+    tag = hashlib.sha1(str(root).encode()).hexdigest()[:6]
+    return f"{name}-{tag}-{job['id']}-{role}"
+
+
 def prompt_header(job, role=None):
     """The line every agent prompt starts with. Cost is found by its `Job folder:` text."""
     skills = job["skills"]
@@ -169,4 +182,5 @@ def prompt_header(job, role=None):
         if role not in ROLE_PORT_OFFSETS:
             raise Refused(f"no port for {role!r}; use one of {', '.join(ROLE_PORT_OFFSETS)}")
         parts.append(f"Port: {port(job, role)}.")
+        parts.append(f"Browser session: {browser_session(job, role)}.")
     return " ".join(parts)

@@ -1,6 +1,7 @@
 """The factory's job state machine, end to end, against a real git repo and a fake gh."""
 
 import json
+import re
 import sys
 import unittest
 
@@ -56,9 +57,23 @@ class PipelineTest(unittest.TestCase):
         self.assertTrue(header.startswith(f"Job: {job_id}. Job folder: {self.s.job_dir(job_id)}/."))
         self.assertIn(f"Skill catalog: {self.s.repo}/.ai/skills/catalog.md.", header)
         self.assertIn("references/skills.md.", header)
-        self.assertTrue(header.endswith("Port: 7110."), header)
-        self.assertTrue(self.s.job("header", job_id, "ui").stdout.strip().endswith("Port: 7112."))
+        self.assertRegex(header, rf"Port: 7110\. Browser session: [a-z0-9-]+-[0-9a-f]{{6}}-{job_id}-builder\.$")
+        ui = self.s.job("header", job_id, "ui").stdout.strip()
+        self.assertRegex(ui, rf"Port: 7112\. Browser session: [a-z0-9-]+-{job_id}-ui\.$")
+        self.assertNotIn("Browser session", self.s.job("header", job_id).stdout)
         self.refused("header", job_id, "approver", contains="no port")
+
+    def test_equal_job_ids_in_two_projects_get_different_browser_sessions(self):
+        other = Sandbox()
+        self.addCleanup(other.cleanup)
+        other.setup_factory()
+        job_id = self.s.start_job()
+        self.assertEqual(other.start_job(), job_id)
+        session = re.compile(r"Browser session: (\S+)\.$")
+        mine = session.search(self.s.job("header", job_id, "builder").stdout.strip()).group(1)
+        theirs = session.search(other.job("header", job_id, "builder").stdout.strip()).group(1)
+        self.assertNotEqual(mine, theirs)
+        self.assertTrue(mine.endswith(f"-{job_id}-builder") and theirs.endswith(f"-{job_id}-builder"))
 
     def test_create_refuses_without_a_skill_catalog(self):
         (self.s.repo / ".ai" / "skills" / "catalog.md").unlink()
