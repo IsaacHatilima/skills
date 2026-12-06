@@ -272,6 +272,17 @@ class InstallTest(unittest.TestCase):
         self.install("laravel-rust-models", "--project", str(self.project))
         self.assertEqual((self.project / ".prettierignore").read_text(), text, "a partial reinstall keeps every entry")
 
+    def test_reinstalling_rewrites_the_prettierignore_block_without_duplicates(self):
+        (self.project / "package.json").write_text('{"devDependencies": {"vite-plus": "^1.0.0"}}\n')
+        self.install("all", "--project", str(self.project))
+        text = (self.project / ".prettierignore").read_text()
+        for _ in range(2):
+            self.install("all", "--project", str(self.project))
+            self.assertEqual((self.project / ".prettierignore").read_text(), text)
+        lines = [line for line in text.splitlines() if line.startswith("/")]
+        self.assertEqual(len(lines), len(set(lines)), text)
+        self.assertEqual(text.count("/.claude/agents/builder.md"), 1)
+
     def test_no_prettierignore_without_a_formatter_that_reads_it(self):
         (self.project / "package.json").write_text('{"devDependencies": {"eslint": "^9.0.0"}}\n')
         self.install("all", "--project", str(self.project))

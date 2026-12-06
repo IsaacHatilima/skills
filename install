@@ -484,8 +484,8 @@ def plan_format_ignore(files, root, user):
     earlier = [root / f.strip("/") / "x" for f in folders if (root / f.strip("/")).is_dir()]
     earlier += [root / ".claude" / "agents" / f"{fields['name']}.md" for fields, _ in roles()
                 if (root / ".claude" / "agents" / f"{fields['name']}.md").exists()]
-    owned = sorted("/" + p.relative_to(root).as_posix() for p in [*files, *earlier]
-                   if p.suffix != ".toml" and p.name not in ("AGENTS.md", "CLAUDE.md", ".prettierignore"))
+    owned = sorted({"/" + p.relative_to(root).as_posix() for p in [*files, *earlier]
+                    if p.suffix != ".toml" and p.name not in ("AGENTS.md", "CLAUDE.md", ".prettierignore")})
     paths = [f for f in folders if any(o.startswith(f) for o in owned)]
     paths += [o for o in owned if not any(o.startswith(f) for f in folders)]
     if not paths:
