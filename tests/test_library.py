@@ -1,4 +1,4 @@
-"""The skill library (Laravel Rust, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
+"""The skill library (Laravel Rust, Laravel PHP, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
 
 import importlib.machinery
 import importlib.util
@@ -18,8 +18,8 @@ def load_installer():
     return module
 
 
-GROUPS = ("laravel-rust", "planning", "knowledge", "quality")
-OFFERED = ("laravel-rust", "planning", "knowledge")
+GROUPS = ("laravel-rust", "laravel-php", "planning", "knowledge", "quality")
+OFFERED = ("laravel-rust", "laravel-php", "planning", "knowledge")
 
 
 def skill_dirs(groups=GROUPS):
@@ -41,7 +41,7 @@ class LibraryTest(unittest.TestCase):
         catalog = (SKILLS / "catalog.md").read_text()
         for skill in skill_dirs():
             text = (skill / "SKILL.md").read_text()
-            for group, name in re.findall(r"`(laravel-rust|planning|knowledge|quality|laravel|nest|javascript|typescript)/([a-z-]+)`", text):
+            for group, name in re.findall(r"`(laravel-rust|laravel-php|planning|knowledge|quality|laravel|nest|javascript|typescript|frontend)/([a-z-]+)`", text):
                 self.assertIn(f"| {group}/{name} |", catalog, f"{skill.parent.name}/{skill.name} names {group}/{name}")
 
     def test_every_catalog_entry_exists(self):
@@ -68,6 +68,10 @@ class LibraryTest(unittest.TestCase):
         keys = [key for key, _ in load_installer().choices()]
         expected = [f"{group}-{p.name}" for group in OFFERED for p in skill_dirs([group])]
         self.assertEqual(keys, expected + ["factory"])
+
+    def test_no_active_skill_points_into_the_archive(self):
+        for skill in skill_dirs():
+            self.assertNotIn("archive/", (skill / "SKILL.md").read_text(), f"{skill.parent.name}/{skill.name}")
 
     def test_the_factory_s_skill_names_are_offered(self):
         keys = {key for key, _ in load_installer().choices()}

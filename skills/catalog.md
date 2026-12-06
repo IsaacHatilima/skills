@@ -4,20 +4,20 @@ Any workflow can select skills from this library. Selection depends on its task 
 
 ## Resolve skill files
 
-Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, planning and knowledge skills are installed when picked; the quality skills come with any Laravel Rust skill or the factory. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
+Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `laravel-php/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, Laravel PHP, planning and knowledge skills are installed when picked; the quality skills come with any Laravel Rust or Laravel PHP skill or the factory. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
 
 Resolve a selected skill in this order:
 
 1. The project's `.ai/skills/<group>-<name>/SKILL.md`, in the target worktree or, when the worktree doesn't carry it, the main checkout.
 2. Supplied library roots in their stated order, such as `~/.ai/skills/`: the prefixed folder in a flat root, or the canonical path in a library checkout.
 
-Read the actual file and record its absolute path. Conflicting copies at the same priority require an explicit selection. Library roots outside the target worktree are read-only inputs. Do not infer another checkout's location or load every skill. A skill that names another by its bare name means the one in its own group: "see `models`" in a Laravel Rust skill means `laravel-rust/models`, and "see `review`" in a quality skill means `quality/review`.
+Read the actual file and record its absolute path. Conflicting copies at the same priority require an explicit selection. Library roots outside the target worktree are read-only inputs. Do not infer another checkout's location or load every skill. A skill that names another by its bare name means the one in its own group: "see `models`" in a Laravel Rust skill means `laravel-rust/models` and in a Laravel PHP skill `laravel-php/models`, and "see `review`" in a quality skill means `quality/review`.
 
 Report a missing required skill through the invoking workflow's blocked/reporting contract, naming the skill and canonical path. Project guidance takes precedence over defaults; skill selection does not expand write ownership or authorize external effects.
 
 ## Skill ids
 
-A skill id is `<group>/<name>`, its folder path under the library root: `laravel-rust/<name>`, `planning/<name>`, `knowledge/<name>` or `quality/<name>`. Installed, it becomes `<group>-<name>`.
+A skill id is `<group>/<name>`, its folder path under the library root: `laravel-rust/<name>`, `laravel-php/<name>`, `planning/<name>`, `knowledge/<name>` or `quality/<name>`. Installed, it becomes `<group>-<name>`.
 
 ## Laravel Rust
 
@@ -35,6 +35,30 @@ A skill id is `<group>/<name>`, its folder path under the library root: `laravel
 | laravel-rust/security | `laravel-rust/security/SKILL.md` | Reviewing a Laravel Rust change for security or preparing a deploy: privileged fields, secrets, raw SQL, sessions, CSRF and webhooks, CORS, tokens, rate limits, uploads, proxies, and production configuration. |
 | laravel-rust/tests | `laravel-rust/tests/SKILL.md` | Writing, choosing, or running Laravel Rust tests: the owner, other-user and guest access matrix, validation errors, Inertia props, database state, or direct tests of shared actions. |
 | laravel-rust/validation | `laravel-rust/validation/SKILL.md` | Adding or changing a `#[laravel::input]` or `#[laravel::query]` struct, its rules, who may submit it, or filters, sorting, and pagination. |
+
+## Laravel PHP
+
+Laravel 13 conventions, including React and Inertia inside a Laravel app (`laravel-php/frontend`). Each skill lists the paths it applies to. Business operations use `laravel-php/actions`; scaffolding uses Artisan, never domain-driver.
+
+| Skill id | Canonical path | Use when |
+|---|---|---|
+| laravel-php/actions | `laravel-php/actions/SKILL.md` | Creating, refactoring, or reviewing a Laravel business operation that coordinates reads and writes through repositories. |
+| laravel-php/api-responses | `laravel-php/api-responses/SKILL.md` | Adding or changing a Laravel JSON API endpoint, its response envelope or pagination output, or how API errors such as 401, 403, 404, 422, 429, and 500 are rendered. |
+| laravel-php/architecture | `laravel-php/architecture/SKILL.md` | Placing new Laravel behaviour, naming a new class, planning a feature or refactor, or reviewing where queries, validation, authorization, and responses belong. |
+| laravel-php/controllers | `laravel-php/controllers/SKILL.md` | Adding or changing Laravel controllers or routes, wiring a FormRequest and action to an endpoint, or choosing between an API response, Inertia page, and redirect. |
+| laravel-php/data | `laravel-php/data/SKILL.md` | Creating or changing Laravel input Data classes, output Resources, or the frontend-facing representation of a model, including partial updates. |
+| laravel-php/eloquent-strictness | `laravel-php/eloquent-strictness/SKILL.md` | Enabling Eloquent strict mode, or when fixing a lazy-loading, missing-attribute, or discarded-attribute violation or an N+1 query. |
+| laravel-php/enums | `laravel-php/enums/SKILL.md` | Adding or changing a PHP enum used by a Laravel model, or its stored values, labels, validation, or select options. |
+| laravel-php/frontend | `laravel-php/frontend/SKILL.md` | Adding or changing React or Inertia pages, page props, Wayfinder routes, forms, or shared UI in a Laravel application's resources/js. |
+| laravel-php/insights | `laravel-php/insights/SKILL.md` | Adding or running PHP Insights in a Laravel application, or when Insights reports a finding. |
+| laravel-php/jobs | `laravel-php/jobs/SKILL.md` | Adding or reviewing Laravel queued jobs, listeners, or background work such as exports, reports, webhooks, imports, and notifications, or when a request is slow because it does work the user doesn't need to wait for. |
+| laravel-php/migrations | `laravel-php/migrations/SKILL.md` | Adding or changing a Laravel migration, table, column, index, foreign key, or schema backfill. |
+| laravel-php/models | `laravel-php/models/SKILL.md` | Creating or changing an Eloquent model, or its casts, relationships, scopes, fillable columns, or PHPDoc properties. |
+| laravel-php/phpstan | `laravel-php/phpstan/SKILL.md` | Adding or running PHPStan or Larastan in a Laravel application, or when PHPStan reports an error. |
+| laravel-php/requests | `laravel-php/requests/SKILL.md` | Adding or changing a Laravel FormRequest, validation rules, request authorization, or query parameters such as filters, sorting, and pagination. |
+| laravel-php/repositories | `laravel-php/repositories/SKILL.md` | Adding or changing application database queries, writes, relation loads, list search and filters, locks and transactions, or moving persistence out of an action or service. |
+| laravel-php/security | `laravel-php/security/SKILL.md` | Adding or reviewing Laravel authorization, policies, authentication, API tokens, CORS, CSRF exceptions, file uploads, raw queries, HTML output, rate limits, or production configuration, or before deploying a Laravel application. |
+| laravel-php/tests | `laravel-php/tests/SKILL.md` | Writing, choosing, or running tests for a Laravel application, including Pest unit, feature, action, HTTP, and browser tests, or deciding which tests a change needs. |
 
 ## Planning
 

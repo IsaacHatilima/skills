@@ -26,6 +26,10 @@ FIXTURE = {
 QUALITY = {"review": ("Use when reviewing a diff.", {"references/checks.md": "# Checks\n"})}
 PLANNING = {"brainstorming": ("Use when brainstorming an idea.", {"LICENSE": "MIT License\n"})}
 KNOWLEDGE = {"learning": ("Use when retrieving or recording lessons.", {})}
+PHP = {
+    "models": ("Use when changing an Eloquent model.", {}),
+    "controllers": ("Use when writing a Laravel controller.", {}),
+}
 
 
 def source_fields(role):
@@ -49,7 +53,8 @@ def make_source(dest):
     archived = dest / "skills" / "archive" / "laravel" / "actions"
     archived.mkdir(parents=True)
     (archived / "SKILL.md").write_text("---\nname: actions\ndescription: Use when archived.\n---\n")
-    groups = [("laravel-rust", FIXTURE), ("planning", PLANNING), ("knowledge", KNOWLEDGE), ("quality", QUALITY)]
+    groups = [("laravel-rust", FIXTURE), ("laravel-php", PHP), ("planning", PLANNING), ("knowledge", KNOWLEDGE),
+              ("quality", QUALITY)]
     for group, name, (description, extra) in [(g, n, v) for g, skills in groups for n, v in skills.items()]:
         skill = dest / "skills" / group / name
         skill.mkdir(parents=True)
@@ -86,7 +91,7 @@ class InstallTest(unittest.TestCase):
     # ---- choosing
 
     def test_named_skills_install_alone_with_the_stack_prefix(self):
-        self.install("models", "--project", str(self.project))
+        self.install("laravel-rust-models", "--project", str(self.project))
         self.assertEqual(self.installed(), {"laravel-rust-models", "quality-review"})
         skill = self.skills / "laravel-rust-models"
         self.assertEqual(claude_frontmatter(skill / "SKILL.md")["name"], "laravel-rust-models")
@@ -108,9 +113,24 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.skills / "planning-brainstorming/LICENSE").read_text(), "MIT License\n")
         self.assertIn("| `knowledge-learning` | retrieving or recording lessons. |", (self.project / "AGENTS.md").read_text())
 
+    def test_laravel_php_skills_install_with_their_prefix_and_bring_the_quality_skills(self):
+        out = self.install("laravel-php-models", "controllers", "--project", str(self.project)).stdout
+        self.assertEqual(self.installed(), {"laravel-php-models", "laravel-php-controllers", "quality-review"})
+        self.assertEqual(claude_frontmatter(self.skills / "laravel-php-models/SKILL.md")["name"], "laravel-php-models")
+        self.assertIn("Skills: laravel-php-controllers, laravel-php-models.", out)
+        self.assertIn("Quality skills: quality-review.", out)
+
+    def test_a_bare_name_two_groups_share_needs_its_group(self):
+        res = self.install("models", "--project", str(self.project), check=False)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("skill 'models' is in more than one group; name it with its group: "
+                      "laravel-rust-models or laravel-php-models", res.stderr)
+        self.assertFalse(self.skills.exists())
+
     def test_all_installs_every_offered_skill_and_the_factory_but_nothing_archived(self):
         self.install("all", "--project", str(self.project))
-        self.assertEqual(self.installed(), {"laravel-rust-models", "laravel-rust-handlers", "planning-brainstorming",
+        self.assertEqual(self.installed(), {"laravel-rust-models", "laravel-rust-handlers", "laravel-php-models",
+                                            "laravel-php-controllers", "planning-brainstorming",
                                             "knowledge-learning", "quality-review"})
         self.assertTrue((self.skills / "factory/AGENT.md").is_file())
         self.assertFalse((self.skills / "laravel-actions").exists())
@@ -119,8 +139,8 @@ class InstallTest(unittest.TestCase):
     def test_unknown_names_are_refused_with_what_exists(self):
         res = self.install("actions", "--project", str(self.project), check=False)
         self.assertEqual(res.returncode, 1)
-        self.assertIn("unknown skill 'actions'; skills: knowledge-learning, laravel-rust-handlers, laravel-rust-models, "
-                      "planning-brainstorming; also: factory, all", res.stderr)
+        self.assertIn("unknown skill 'actions'; skills: knowledge-learning, laravel-php-controllers, laravel-php-models, "
+                      "laravel-rust-handlers, laravel-rust-models, planning-brainstorming; also: factory, all", res.stderr)
         self.assertFalse(self.skills.exists())
 
     def test_without_names_or_a_terminal_it_asks_for_names(self):
@@ -134,14 +154,15 @@ class InstallTest(unittest.TestCase):
         self.assertRegex(out, r"(?m)^  laravel-rust-models\s+Use when defining")
         self.assertRegex(out, r"(?m)^  planning-brainstorming\s+Use when brainstorming")
         self.assertRegex(out, r"(?m)^  knowledge-learning\s+Use when retrieving")
-        self.assertRegex(out, r"(?m)^Skills and workflows \(skills/laravel-rust/, skills/planning/, skills/knowledge/, agents/\):$")
+        self.assertRegex(out, r"(?m)^Skills and workflows \(skills/laravel-rust/, skills/laravel-php/, skills/planning/, skills/knowledge/, agents/\):$")
         self.assertRegex(out, r"(?m)^  factory\s+Workflow: ")
         self.assertNotIn("actions", out)
-        self.assertRegex(out, r"(?m)^Installed with any Laravel Rust skill or the factory \(skills/quality/\): quality-review$")
+        self.assertRegex(out, r"(?m)^Installed with any Laravel Rust or Laravel PHP skill or the factory \(skills/quality/\): quality-review$")
         self.assertNotRegex(out, r"(?m)^  quality-review")
 
-    def test_quality_skills_install_with_a_laravel_rust_skill_or_the_factory(self):
-        for selection in (["models"], ["factory"], ["all"], ["planning-brainstorming", "laravel-rust-models"]):
+    def test_quality_skills_install_with_a_stack_skill_or_the_factory(self):
+        for selection in (["laravel-rust-models"], ["controllers"], ["factory"], ["all"],
+                          ["planning-brainstorming", "laravel-rust-models"]):
             project = self.tmp / ("app-" + "-".join(selection))
             project.mkdir()
             out = self.install(*selection, "--project", str(project)).stdout
@@ -162,7 +183,7 @@ class InstallTest(unittest.TestCase):
             self.assertNotIn("Quality skills:", out, selection)
 
     def test_a_planning_install_keeps_quality_skills_already_there(self):
-        self.install("models", "--project", str(self.project))
+        self.install("laravel-rust-models", "--project", str(self.project))
         self.install("planning-brainstorming", "--project", str(self.project))
         self.assertEqual(self.installed(), {"laravel-rust-models", "planning-brainstorming", "quality-review"})
         self.assertIn("| `quality-review` |", (self.project / "AGENTS.md").read_text())
@@ -248,7 +269,7 @@ class InstallTest(unittest.TestCase):
             self.assertIn(f"\n{line}\n", text)
         self.assertNotIn(".codex", text)
         self.assertNotIn("AGENTS.md", text)
-        self.install("models", "--project", str(self.project))
+        self.install("laravel-rust-models", "--project", str(self.project))
         self.assertEqual((self.project / ".prettierignore").read_text(), text, "a partial reinstall keeps every entry")
 
     def test_no_prettierignore_without_a_formatter_that_reads_it(self):
@@ -257,8 +278,8 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((self.project / ".prettierignore").exists())
 
     def test_reinstalling_keeps_earlier_skills_in_the_block(self):
-        self.install("models", "--project", str(self.project))
-        self.assertIn("0 of", self.install("models", "--project", str(self.project)).stdout)
+        self.install("laravel-rust-models", "--project", str(self.project))
+        self.assertIn("0 of", self.install("laravel-rust-models", "--project", str(self.project)).stdout)
         self.install("handlers", "--project", str(self.project))
         text = (self.project / "AGENTS.md").read_text()
         self.assertEqual(len(BLOCK.findall(text)), 1)

@@ -8,13 +8,15 @@ Usage:
 
 Run in a terminal without names, it opens a checklist: arrow keys (or j/k)
 move, space selects, `a` selects or clears everything, enter installs and
-q quits. Names are skills from skills/laravel-rust/, skills/planning/ and
-skills/knowledge/, as installed (`laravel-rust-models`, `planning-brainstorming`,
-`knowledge-learning`) or by their bare name when only one group has it
-(`models`), plus `factory`, or `all` for every skill and the factory.
-The quality skills in skills/quality/ (review, deslop, simplicity,
-thermo-nuclear-review, security-review) come along when you pick a Laravel
-Rust skill or the factory, not with planning or knowledge skills alone.
+q quits. Names are skills from skills/laravel-rust/, skills/laravel-php/,
+skills/planning/ and skills/knowledge/, as installed (`laravel-rust-models`,
+`laravel-php-actions`, `planning-brainstorming`) or by their bare name when
+only one group has it (`controllers`, `brainstorming`; `models` is in both
+Laravel groups, so it needs the prefix), plus `factory`, or `all` for every
+skill and the factory. The quality skills in skills/quality/ (review, deslop,
+simplicity, thermo-nuclear-review, security-review) come along when you pick
+a Laravel Rust or Laravel PHP skill or the factory, not with planning or
+knowledge skills alone.
 
 Without --project, everything goes into your home directory, for every
 project. Every skill has one copy, in <root>/.ai/skills/, with <root> your
@@ -23,7 +25,7 @@ instruction files: AGENTS.md and CLAUDE.md in a project, or ~/.codex/AGENTS.md
 and ~/.claude/CLAUDE.md for your account.
 
   <root>/.ai/skills/<group>-<name>/       each skill you pick, such as laravel-rust-models
-  <root>/.ai/skills/quality-<name>/       each quality skill, with a Laravel Rust skill or the factory
+  <root>/.ai/skills/quality-<name>/       each quality skill, with a Laravel skill or the factory
   <root>/.ai/skills/catalog.md            the catalog the factory resolves skills from
   <root>/.ai/skills/factory/              the factory: AGENT.md, bin/, templates/, references/
   <root>/.claude/skills/factory/SKILL.md  a pointer that makes /factory a Claude Code command
@@ -49,9 +51,11 @@ SOURCE = Path(__file__).resolve().parent
 FACTORY = SOURCE / "agents" / "factory"
 SKILLS = SOURCE / "skills"
 STACK = "laravel-rust"
-# Offered in the checklist, in this order: the stack, then the skills that suit any stack.
-GROUPS = (STACK, "planning", "knowledge")
-# Installed with any Laravel Rust skill or the factory: the review agents use them on every job.
+# The stack groups, whose skills bring the quality skills along.
+STACKS = (STACK, "laravel-php")
+# Offered in the checklist, in this order: the stacks, then the skills that suit any stack.
+GROUPS = (*STACKS, "planning", "knowledge")
+# Installed with any stack skill or the factory: the review agents use them on every job.
 QUALITY = "quality"
 ROLE_FIELDS = ("name", "description", "claude-model", "claude-tools", "claude-effort",
                "codex-model", "codex-reasoning-effort")
@@ -165,6 +169,9 @@ def resolve(names):
             chosen.add(keys[raw])
         elif len(bare.get(raw, [])) == 1:
             chosen.add(bare[raw][0])
+        elif raw in bare:
+            both = " or ".join(native(name, group) for group, name in bare[raw])
+            raise InstallError(f"skill {raw!r} is in more than one group; name it with its group: {both}")
         else:
             have = ", ".join(sorted(keys)) or "none yet"
             raise InstallError(f"unknown skill {raw!r}; skills: {have}; also: factory, all")
@@ -178,7 +185,7 @@ def listing():
     always = ", ".join(native(name, QUALITY) for name, _ in library(QUALITY))
     groups = ", ".join(f"skills/{group}/" for group in GROUPS)
     return f"Skills and workflows ({groups}, agents/):\n" + "\n".join(lines) + \
-        f"\nInstalled with any Laravel Rust skill or the factory (skills/quality/): {always}"
+        f"\nInstalled with any Laravel Rust or Laravel PHP skill or the factory (skills/quality/): {always}"
 
 
 def installed(root):
@@ -355,8 +362,8 @@ def plan_factory(files, root, hosts, user):
 
 
 def quality(skills, factory):
-    """The quality skills that come with this selection: all of them with a Laravel Rust skill or the factory."""
-    if factory or any(group == STACK for group, _ in skills):
+    """The quality skills that come with this selection: all of them with a stack skill or the factory."""
+    if factory or any(group in STACKS for group, _ in skills):
         return [name for name, _ in library(QUALITY)]
     return []
 
