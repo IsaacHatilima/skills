@@ -60,7 +60,7 @@ AGENTS.md                                           the domain-driven layout blo
 
 The generator registers `pub mod blog;` and, with `-a`, the model's `mod` and `pub use`. It also writes the layout block into `AGENTS.md`. It adds the block when it's missing, updates it when its text has changed, and never touches anything outside the markers. Finally, it prints the `resource!(blog)` line and its imports for you to add inside the `Authenticate` group in `src/routes/web.rs`.
 
-Page files use the official casing: the folder is named after the entity, and `Index.tsx` is rendered as `"Blog/Index"`. The `components/`, `hooks/` and `types/` folders inside the page folder are an addition to `inertia-frontend`, which keeps shared types in `resources/js/types/` and single-page types in the page file. The `AGENTS.md` block declares them.
+The page folder is named after the feature, not the entity, in PascalCase. The official `inertia-frontend` names it after the resource the same way: `Posts/Index` for a `Post` model. `make:feature notes/Note` writes `resources/js/pages/Notes/`, rendered as `"Notes/Index"`, with its types in `Notes/types/notes.ts`, which is named after the feature in kebab-case and exports `Note`. The `components/`, `hooks/` and `types/` folders inside the page folder are an addition to `inertia-frontend`, which keeps shared types in `resources/js/types/` and single-page types in the page file. The `AGENTS.md` block declares them.
 
 Every handler has its own validation struct and its own action, even while they're empty or only return the bound model. The `AGENTS.md` block declares this fixed layer, so a review judges what's inside each file, not whether the file should exist. The official `writing-laravel-rust-apps` skill keeps input structs at the top of the handler file, and extracts an action only when it's reused or would make a handler noisy.
 
@@ -92,7 +92,9 @@ Shared code stays with its domain: model behaviour in `src/models/concerns/`, ac
 | Validation structs | `CreateBlogPost`, `ListBlogPosts`, `GetBlogPost`, `UpdateBlogPost`, `DeleteBlogPost` |
 | Feature actions | `create_blog_post`, `list_blog_posts`, `get_blog_post`, `update_blog_post`, `delete_blog_post` |
 | Policy | `BlogPostPolicy` |
-| Pages | `resources/js/pages/BlogPost/`, rendered as `"BlogPost/Index"` and `"BlogPost/Show"`, with types in `BlogPost/types/blog-post.ts` |
+| Pages, named after the feature | `resources/js/pages/BlogPost/`, rendered as `"BlogPost/Index"` and `"BlogPost/Show"`, with types in `BlogPost/types/blog-post.ts` |
+
+The model and its table, the validation structs, the actions and the policy take the entity's name. The module, the route and its parameter, and the pages and their types file take the feature's. So `make:feature notes/Note` gives the module `notes`, the route parameter `note`, the model `Note`, the actions `create_note` and `list_notes`, and the pages `Notes/` with `Notes/types/notes.ts`.
 
 Types are domain nouns with no layer suffix: `Blog`, `BlogSort`, `PostPublished`. The framework's `…Policy` and `…Factory` names are the exceptions. Functions are verbs, and checks start with `is_`, `has_` or `can_`.
 
