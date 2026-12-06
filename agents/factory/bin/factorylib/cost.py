@@ -44,8 +44,18 @@ def prompt_text(line):
     return " ".join(b.get("text", "") for b in content if isinstance(b, dict))
 
 
+def _before(entry, since):
+    """Whether a log entry is timestamped before the job started.
+
+    Job ids restart at 001 when factory/jobs/ is cleared, so an older job's logs can name
+    the same job folder; only what happened from the job's start counts. Seconds are enough.
+    """
+    stamp = entry.get("timestamp")
+    return isinstance(stamp, str) and stamp[:19] < since[:19]
+
+
 # ---- Claude Code -----------------------------------------------------------
-def _usage_by_message(path, needle):
+def _usage_by_message(path, needle, since):
     usage = {}
     with path.open() as f:
         first = f.readline()
@@ -59,7 +69,7 @@ def _usage_by_message(path, needle):
                 entry = json.loads(line)
             except ValueError:
                 continue
-            if not isinstance(entry, dict):
+            if not isinstance(entry, dict) or _before(entry, since):
                 continue
             msg = entry.get("message")
             if entry.get("type") == "assistant" and isinstance(msg, dict) and msg.get("usage"):
@@ -82,17 +92,19 @@ def _claude_price(usage, p):
             + usage.get("cache_read_input_tokens", 0) * p["cache_read"]) / 1e6
 
 
-def _claude_usage(job, prices):
+def _claude_usage(job, prices, unpriced):
     needle = f"Job folder: {job_dir(job['id'])}/"
     usd, tokens = 0.0, 0
     for path in transcripts_dir().glob("*/subagents/agent-*.jsonl"):
         try:
-            for model, usage in _usage_by_message(path, needle).values():
+            for model, usage in _usage_by_message(path, needle, job["started"]).values():
                 if not isinstance(usage, dict):
                     continue
                 tokens += _claude_tokens(usage)
                 if model in prices:
                     usd += _claude_price(usage, prices[model])
+                elif _claude_tokens(usage):
+                    unpriced.add(model or "unknown")
         except UNREADABLE:
             continue
     return usd, tokens
@@ -117,12 +129,14 @@ def _in_repo(cwd):
 
 
 @cache
-def _codex_session(path, mtime):
-    """(job id, model, total usage) of a Codex subagent session in this repo, or None.
+def _codex_session(path, mtime, since):
+    """(job id, model, usage since `since`) of a Codex subagent session in this repo, or None.
 
+    A subagent's rollout starts with the history it forked from, including the parent's
+    `turn_context`, so the model is the last turn context's: the child's own turns come after.
     `mtime` is part of the cache key, so a session that is still running is read again.
     """
-    mentions, model, usage = {}, None, None
+    mentions, model, usage, before = {}, None, None, {}
     with Path(path).open() as f:
         meta = json.loads(f.readline()).get("payload") or {}
         if not meta.get("parent_thread_id") or not _in_repo(str(meta.get("cwd", ""))):
@@ -139,12 +153,18 @@ def _codex_session(path, mtime):
             payload = entry.get("payload") if isinstance(entry, dict) else None
             if not isinstance(payload, dict):
                 continue
-            if entry.get("type") == "turn_context" and model is None:
-                model = payload.get("model")
+            if entry.get("type") == "turn_context":
+                model = payload.get("model") or model
             elif payload.get("type") == "token_count" and isinstance(payload.get("info"), dict):
-                usage = payload["info"].get("total_token_usage")
+                total = payload["info"].get("total_token_usage")
+                if _before(entry, since):
+                    before = total if isinstance(total, dict) else before
+                else:
+                    usage = total
     if not mentions or not isinstance(usage, dict):
         return None
+    # Totals are cumulative: subtract what the session had used before the job started.
+    usage = {k: v - before.get(k, 0) for k, v in usage.items() if isinstance(v, (int, float))}
     return max(mentions, key=mentions.get), model, usage
 
 
@@ -155,28 +175,42 @@ def _codex_price(usage, p):
             + usage.get("output_tokens", 0) * p["output"]) / 1e6
 
 
-def _codex_usage(job, prices):
+def _codex_usage(job, prices, unpriced):
     usd, tokens = 0.0, 0
     for path in _codex_paths(job["started"]):
         try:
-            session = _codex_session(str(path), path.stat().st_mtime)
+            session = _codex_session(str(path), path.stat().st_mtime, job["started"])
             if not session or session[0] != job["id"]:
                 continue
             _, model, usage = session
             tokens += int(usage.get("total_tokens", 0))
             if model in prices:
                 usd += _codex_price(usage, prices[model])
+            elif usage.get("total_tokens"):
+                unpriced.add(model or "unknown")
         except UNREADABLE:
             continue
     return usd, tokens
 
 
 def usage(job):
-    """(API-equivalent USD, tokens) for every subagent that worked on this job."""
+    """(API-equivalent USD, tokens, models without a price) for every subagent that worked on this job.
+
+    Tokens from a model missing from `prices_usd_per_mtok` add nothing to the dollars, so the
+    models are returned for display to mark the cost as partial rather than free.
+    """
     prices = config().get("prices_usd_per_mtok", {})
-    claude_usd, claude_tokens = _claude_usage(job, prices)
-    codex_usd, codex_tokens = _codex_usage(job, prices)
-    return round(claude_usd + codex_usd, 2), claude_tokens + codex_tokens
+    unpriced = set()
+    claude_usd, claude_tokens = _claude_usage(job, prices, unpriced)
+    codex_usd, codex_tokens = _codex_usage(job, prices, unpriced)
+    return round(claude_usd + codex_usd, 2), claude_tokens + codex_tokens, sorted(unpriced)
+
+
+def cost_label(usd, unpriced):
+    """`$2.10`, `$2.10+?` when some tokens had no price, or `unpriced` when none had one."""
+    if not unpriced:
+        return f"${usd:.2f}"
+    return f"${usd:.2f}+?" if usd else "unpriced"
 
 
 def short_tokens(n):

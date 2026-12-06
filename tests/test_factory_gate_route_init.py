@@ -118,6 +118,18 @@ class InitTest(unittest.TestCase):
         self.assertEqual(s.git("check-ignore", "factory/jobs/x", ".worktrees/x").splitlines(),
                          ["factory/jobs/x", ".worktrees/x"])
 
+    def test_init_keeps_a_prettier_style_formatter_off_factory_files(self):
+        s = self.s
+        (s.repo / "package.json").write_text('{"devDependencies": {"oxfmt": "^0.1.0"}}\n')
+        self.assertIn("updated   .prettierignore (/factory/)", s.job("init").stdout)
+        self.assertEqual((s.repo / ".prettierignore").read_text(), "/factory/\n")
+        self.assertIn("kept      .prettierignore", s.job("init").stdout)
+        self.assertEqual((s.repo / ".prettierignore").read_text(), "/factory/\n")
+
+    def test_init_writes_no_prettierignore_without_such_a_formatter(self):
+        self.s.job("init")
+        self.assertFalse((self.s.repo / ".prettierignore").exists())
+
     def test_init_needs_no_issue_or_label_access(self):
         self.s.job("init")
         self.assertEqual(self.s.gh_state()["calls"], [])

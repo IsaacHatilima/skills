@@ -15,6 +15,10 @@ import sys
 
 sys.dont_write_bytecode = True
 
+from factorylib.interpreter import ensure  # noqa: E402
+
+ensure()
+
 import json  # noqa: E402
 import subprocess  # noqa: E402
 from pathlib import Path  # noqa: E402

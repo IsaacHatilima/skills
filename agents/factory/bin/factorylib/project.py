@@ -74,11 +74,96 @@ def config():
         raise Refused(f"{path} isn't valid JSON: {e}") from e
 
 
-def base_branch():
-    return config()["base_branch"]
+def base_branch(job=None):
+    """The branch a job builds on and merges into: its own, recorded at `job create`.
+
+    config.json `base_branch` is the default for new jobs, and the fallback for jobs made
+    before jobs recorded their base, so changing it never re-judges a job already running.
+    """
+    return (job or {}).get("base") or config()["base_branch"]
 
 
 def expand(path):
     """A configured path: absolute, under ~, or relative to the main checkout."""
     p = Path(os.path.expanduser(str(path)))
     return p if p.is_absolute() else repo() / p
+
+
+# ---- Delivery: GitHub pull requests, or a local merge ------------------------
+
+DELIVERIES = ("auto", "github", "local")
+
+
+def has_origin():
+    return run(["git", "remote", "get-url", "origin"], check=False).returncode == 0
+
+
+def gh_signed_in():
+    try:
+        return subprocess.run(["gh", "auth", "status"], capture_output=True, text=True).returncode == 0
+    except FileNotFoundError:
+        return False
+
+
+def resolve_delivery():
+    """`github` or `local` for a new job, from config.json `delivery` (auto, github or local).
+
+    auto picks github when the project has an `origin` remote and `gh` is signed in,
+    and local otherwise. A job chooses once, when intake accepts it and its worktree
+    is made, and keeps that choice.
+    """
+    setting = config().get("delivery", "auto")
+    require(setting in DELIVERIES, f"config.json delivery must be one of {', '.join(DELIVERIES)}, not {setting!r}")
+    if setting == "local":
+        return "local"
+    github = has_origin() and gh_signed_in()
+    require(github or setting == "auto",
+            "config.json delivery is github, but the project has no `origin` remote or `gh` isn't signed in")
+    return "github" if github else "local"
+
+
+def delivery(job):
+    """github, local, or None before the worktree exists. Jobs from before local delivery are github."""
+    return job.get("delivery", "github")
+
+
+def base_ref(job):
+    """What the job branches from and is compared with: origin/<base> on GitHub, <base> locally."""
+    return f"origin/{base_branch(job)}" if delivery(job) == "github" else base_branch(job)
+
+
+def domain_driver():
+    """The command that runs domain-driver, from config.json `scaffold.domain_driver`."""
+    return config().get("scaffold", {}).get("domain_driver") or "domain-driver"
+
+
+def browser_command():
+    """The command that runs agent-browser, from config.json `browser.command`."""
+    return config().get("browser", {}).get("command") or "agent-browser"
+
+
+def checks_env(job):
+    """What checks.sh gets on top of the environment: the base ref and, when jobs have one, the job database."""
+    env = {"FACTORY_BASE": base_ref(job)}
+    database = job_database(job)
+    if database:
+        env["FACTORY_JOB_DATABASE"] = database
+    return env
+
+
+def checks_command(job):
+    """The exact command that runs checks.sh in the job's worktree as the gate does."""
+    assignments = " ".join(f"{k}={v}" for k, v in checks_env(job).items())
+    return f"cd {job['worktree']} && {assignments} bash {checks_script()}"
+
+
+def job_database(job):
+    """The job's own database name when config.json `job_database` is set, else None.
+
+    `job_database.name` is a pattern with `{id}`, the job id with underscores, so it
+    is a plain identifier: letters, digits and underscores.
+    """
+    spec = config().get("job_database")
+    if not spec:
+        return None
+    return spec.get("name", "factory_job_{id}").replace("{id}", job["id"].replace("-", "_"))

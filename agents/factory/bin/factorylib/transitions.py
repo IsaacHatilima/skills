@@ -2,18 +2,24 @@
 
 Branch and PR effects that belong to a transition (the worktree, PR
 comments, pushing the documentation) happen here too, so the orchestrator
-never improvises them. Each move out of an agent's stage also checks that the
+never improvises them. A job delivers through a GitHub pull request, or, with
+`local` delivery, through a merge into the local base branch with no remote. Each move out of an agent's stage also checks that the
 agent stayed in its lane: reviewers and the approver change nothing, the
 builder never touches Documentation/, and the documenter touches nothing else.
 """
 
+import os
 import re
+import shutil
+import signal
+import subprocess
 from pathlib import Path
 
 from . import github, learning
 from .cost import usage
-from .jobfiles import all_jobs, first_line, header, job_dir, now, reviewers, round_dir, section
-from .project import base_branch, config, require, run
+from .jobfiles import all_jobs, first_line, header, job_dir, job_ports, now, reviewers, round_dir, section
+from .project import (
+    base_branch, base_ref, config, delivery, job_database, repo, require, resolve_delivery, run)
 from .spec import check_skills, check_spec, doc_page, doc_status
 
 TRANSITIONS = {
@@ -36,6 +42,8 @@ WAITING = {"needs-info", "needs-human"}
 SHIPPED = "reviews passed"
 BUILDER_BLOCKED = "not shipped, the builder is blocked"
 OUT_OF_ROUNDS = "not shipped, build rounds ran out"
+SPEC_CONFLICT = "not shipped, a review finding conflicts with the spec"
+CONFLICT_TAG = re.compile(r"\[spec conflict:[^\]]*\]", re.I)
 
 
 # ---- Worktree helpers ------------------------------------------------------
@@ -65,8 +73,7 @@ def require_unchanged(job, commit, who):
 
 def changed_paths(job, since):
     """Compare this stage against its saved tree with inherited base changes applied."""
-    base = f"origin/{base_branch()}"
-    fork = git(job, "merge-base", base, "HEAD").stdout.strip()
+    fork = git(job, "merge-base", base_ref(job), "HEAD").stdout.strip()
     inherited = git(job, "merge-base", fork, since).stdout.strip() == fork
     conflicts = set()
     if not inherited:
@@ -118,7 +125,7 @@ def sync(job):
                 line = first_line(rd / f"review-{r}.md")
                 m = re.fullmatch(r"VERDICT:\s*(PASS|CHANGES)", line or "")
                 job["reviews"][r] = m.group(1) if m else ("pending" if line is None else "invalid")
-    job["cost_usd"], job["tokens"] = usage(job)
+    job["cost_usd"], job["tokens"], job["unpriced_models"] = usage(job)
     return job
 
 
@@ -177,17 +184,22 @@ def from_intake(job, stage):
 
 
 def ensure_worktree(job):
-    """The job's worktree on its branch, made from origin/<base> unless an earlier try made it."""
+    """The job's worktree on its branch, made from the base ref unless an earlier try made it."""
     if Path(job["worktree"]).exists():
         return require_branch(job)
-    run(["git", "fetch", "origin", base_branch()])
+    if delivery(job) is None:
+        job["delivery"] = resolve_delivery()
+    if delivery(job) == "github":
+        run(["git", "fetch", "origin", base_branch(job)])
+    start = base_ref(job)
+    job["fork"] = run(["git", "rev-parse", f"{start}^{{commit}}"]).stdout.strip()
     Path(job["worktree"]).parent.mkdir(parents=True, exist_ok=True)
     branch_exists = run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{job['branch']}"],
                         check=False).returncode == 0
     if branch_exists:
         run(["git", "worktree", "add", job["worktree"], job["branch"]])
     else:
-        run(["git", "worktree", "add", "-b", job["branch"], job["worktree"], f"origin/{base_branch()}"])
+        run(["git", "worktree", "add", "-b", job["branch"], job["worktree"], start])
 
 
 def from_needs_info(job, stage):
@@ -218,11 +230,14 @@ def from_build(job, stage):
     if stage == "document":
         require(status == "STATUS: BLOCKED", f"build.md starts with {status!r}, not STATUS: BLOCKED")
         why = "The builder is blocked:\n\n" + (section(build, "Blocked") or "(no Blocked section)")
+        conflicts = section(build, "Spec conflicts")
+        if conflicts:
+            why += "\n\nSpec conflicts:\n\n" + conflicts
         return start_document(job, BUILDER_BLOCKED, why)
     require(status == "STATUS: READY", f"build.md starts with {status!r}, not STATUS: READY")
     require_branch(job)
     require_clean(job)
-    base = f"origin/{base_branch()}"
+    base = base_ref(job)
     require(int(git(job, "rev-list", "--count", f"{base}..HEAD").stdout) > 0,
             f"{job['branch']} has no commits on top of {base}")
     changed = changed_paths(job, job["round_base"])
@@ -231,6 +246,11 @@ def from_build(job, stage):
     knowledge = (job.get("knowledge_root") or learning.knowledge_relative()) + "/"
     lessons = [p for p in changed if p.startswith(knowledge)]
     require(not lessons, f"the builder changed knowledge files, which the teacher owns: {', '.join(lessons)}")
+    if delivery(job) == "github":
+        require_pushed_pr(job)
+
+
+def require_pushed_pr(job):
     git(job, "fetch", "origin", job["branch"], check=False)
     res = git(job, "rev-parse", f"origin/{job['branch']}", check=False)
     remote = res.stdout.strip() if res.returncode == 0 else ""
@@ -272,19 +292,41 @@ def from_review(job, stage):
     require_unchanged(job, header(rd / "checks.md").get("COMMIT", ""), "a reviewer")
     changes = [r for r, v in job["reviews"].items() if v == "CHANGES"]
     pending = learning.resolutions(job)
+    if pending and not learning.learning_skill(job):
+        # Without a learning skill there is no teacher: record what went untaught and move on.
+        job["untaught_findings"] = sorted(set(job.get("untaught_findings", [])) | {r["finding"] for r in pending})
+        pending = []
     if pending:
         require(stage == "teach", "confirmed fixes need the teacher first: advance to teach")
-        next_stage = "build" if changes and job["round"] < job["round_limit"] else "document"
+        go_on = changes and job["round"] < job["round_limit"] and not spec_conflicts(job, changes)
+        next_stage = "build" if go_on else "document"
         learning.prepare(job, pending, next_stage, changes, head(job))
         return
     require(stage != "teach", "no new confirmed resolutions need teaching")
     finish_review(job, stage, changes)
 
 
+def spec_conflicts(job, changes):
+    """Findings in this round's CHANGES reviews that only a change to the spec can fix."""
+    found = []
+    for lens in changes:
+        findings = section(round_dir(job) / f"review-{lens}.md", "Findings") or ""
+        found += [line.strip() for line in findings.splitlines() if CONFLICT_TAG.search(line)]
+    return found
+
+
 def finish_review(job, stage, changes):
     if stage == "document" and not changes:
         return start_document(job, SHIPPED)
     require(changes, "every review passed: go to document")
+    conflicts = spec_conflicts(job, changes)
+    if conflicts:
+        # The builder can't settle these without departing from the spec, so a person decides.
+        require(stage == "document", "a finding conflicts with the spec: go to document, then a person decides")
+        return start_document(job, SPEC_CONFLICT,
+                              f"Round {job['round']} has findings only a spec change can fix:\n\n"
+                              + "\n".join(conflicts)
+                              + "\n\nGive feedback that settles each one; it amends the spec for the builder and reviewers.")
     require_more_rounds(job, stage)
     if stage == "build":
         check_skills(job)
@@ -377,7 +419,17 @@ LEAVE = {
 
 
 def to_merged(job, old):
+    if delivery(job) == "local":
+        return require(locally_merged(job), f"{job['branch']} isn't merged into {base_branch(job)}")
     require(job["pr"] and github.pr_state(job) == "MERGED", "the PR isn't merged")
+
+
+def locally_merged(job):
+    """A local job's branch has commits of its own, and the base branch contains them."""
+    tip = run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{job['branch']}"], check=False).stdout.strip()
+    if not tip or tip == job.get("fork"):
+        return False
+    return run(["git", "merge-base", "--is-ancestor", tip, base_branch(job)], check=False).returncode == 0
 
 
 def to_rejected_from_waiting(job, old):
@@ -399,6 +451,47 @@ def announce_needs_human(job):
         github.comment("pr", job["pr"], body)
 
 
+# ---- Servers and databases an agent left behind -----------------------------
+
+# Leaving these stages means their agents are done with any dev servers they started.
+AGENT_STAGES = {"build", "review", "teach", "document", "approve"}
+
+
+def stop_servers(job):
+    """Stop processes listening on the job's ports whose working directory is its worktree.
+
+    Each agent stops its own servers; this is the safety net when one doesn't. A
+    process outside the worktree, even on the job's ports, is never touched.
+    """
+    if not shutil.which("lsof") or not Path(job["worktree"]).exists():
+        return []
+    worktree = os.path.realpath(job["worktree"])
+    stopped = []
+    for port in job_ports(job):
+        pids = subprocess.run(["lsof", "-nP", f"-tiTCP:{port}", "-sTCP:LISTEN"],
+                              capture_output=True, text=True).stdout.split()
+        for pid in pids:
+            info = subprocess.run(["lsof", "-a", "-p", pid, "-d", "cwd", "-Fn"], capture_output=True, text=True)
+            cwd = next((line[1:] for line in info.stdout.splitlines() if line.startswith("n")), "")
+            if cwd == worktree or cwd.startswith(worktree + os.sep):
+                try:
+                    os.kill(int(pid), signal.SIGTERM)
+                    stopped.append(f"pid {pid} on port {port}")
+                except ProcessLookupError:
+                    pass
+    return stopped
+
+
+def drop_database(job):
+    """Run config.json `job_database.drop` for a finished job, if both are set."""
+    name, drop = job_database(job), (config().get("job_database") or {}).get("drop")
+    if not (name and drop):
+        return
+    res = subprocess.run(["bash", "-c", drop.replace("{name}", name)], cwd=repo(),
+                         capture_output=True, text=True)
+    job["database"] = "dropped" if res.returncode == 0 else f"drop failed: {(res.stderr or res.stdout).strip()}"
+
+
 def advance(job, stage):
     old = job["stage"]
     legal = stage in TRANSITIONS.get(old, set()) or (stage == "merged" and old not in TERMINAL)
@@ -411,6 +504,10 @@ def advance(job, stage):
         LEAVE[old](job, stage)
     if stage == "needs-human":
         announce_needs_human(job)
+    if old in AGENT_STAGES or stage in TERMINAL | WAITING:
+        job["stopped_servers"] = stop_servers(job)
+    if stage in TERMINAL:
+        drop_database(job)
     if stage in TERMINAL and Path(job["worktree"]).exists():
         run(["git", "worktree", "remove", "--force", job["worktree"]])
         run(["git", "branch", "-D", job["branch"]], check=False)

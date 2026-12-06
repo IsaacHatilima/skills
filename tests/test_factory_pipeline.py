@@ -1,9 +1,13 @@
 """The factory's job state machine, end to end, against a real git repo and a fake gh."""
 
 import json
+import sys
 import unittest
 
-from sandbox import Sandbox
+from sandbox import BIN, Sandbox
+
+sys.path.insert(0, str(BIN))
+from factorylib.spec import QUALITY_SKILLS  # noqa: E402
 
 
 class PipelineTest(unittest.TestCase):
@@ -69,6 +73,27 @@ class PipelineTest(unittest.TestCase):
         s.job("advance", job_id, "spec")
         s.spec(job_id, skill_path="/nowhere/SKILL.md")
         self.refused("advance", job_id, "build", contains="can't be read: quality/review (/nowhere/SKILL.md)")
+
+    def test_spec_without_a_quality_skill_is_refused(self):
+        s = self.s
+        job_id = s.create()
+        s.intake(job_id)
+        s.route(job_id)
+        s.job("advance", job_id, "spec")
+        s.spec(job_id, omit=("quality/deslop", "quality/security-review"))
+        self.refused("advance", job_id, "build", contains=(
+            "must assign every quality skill: missing quality/deslop for reviewer-code, "
+            "quality/security-review for reviewer-security"))
+        s.spec(job_id)
+        s.job("advance", job_id, "build")
+
+    def test_quality_skills_are_named_in_the_selection_rules_and_roles(self):
+        factory = BIN.parent
+        selection = (factory / "references" / "skills.md").read_text()
+        for skill, role in QUALITY_SKILLS.items():
+            self.assertIn(f"| `{skill}` | {role} |", selection)
+            self.assertIn(f"`{skill}`", (factory / f"{role}.md").read_text(), role)
+        self.assertNotIn("quality/", (factory / "builder.md").read_text())
 
     def test_blocked_spec_goes_to_a_person(self):
         s = self.s
@@ -175,6 +200,33 @@ class PipelineTest(unittest.TestCase):
         s.job("advance", job_id, "needs-human")
         self.assertIn("The spec contradicts itself.", (s.job_dir(job_id) / "decision.md").read_text())
         self.assertFalse(any(call[0] in {"issue", "label"} for call in s.gh_state()["calls"]))
+
+    def test_a_spec_conflict_goes_to_a_person_without_another_build_round(self):
+        s = self.s
+        job_id = s.start_job()
+        s.to_review(job_id)
+        finding = ("1. [code-r1-1] [spec conflict: API contract, `confirmed` on password] "
+                   "src/handlers/register.rs:12 the mismatch error belongs on the confirmation field.")
+        s.write(job_id, "round-1/review-code.md", f"VERDICT: CHANGES\n\n## Findings\n{finding}\n")
+        self.refused("advance", job_id, "build", contains="a finding conflicts with the spec")
+        s.job("advance", job_id, "document")
+        job = s.job_json(job_id)
+        self.assertEqual((job["round"], job["outcome"]), (1, "not shipped, a review finding conflicts with the spec"))
+        s.document(job_id, status="Not shipped")
+        s.job("advance", job_id, "needs-human")
+        self.assertIn(finding, (s.job_dir(job_id) / "decision.md").read_text())
+        out = s.job("feedback", job_id, input="Keep `confirmed` on password; the error stays there.\n").stdout
+        self.assertIn("feedback-1.md, round 2", out)
+
+    def test_a_blocked_build_carries_its_spec_conflicts_to_the_person(self):
+        s = self.s
+        job_id = s.start_job()
+        s.write(job_id, "build.md", "STATUS: BLOCKED\n\n# Build: Subtract\n\n## Blocked\nA finding contradicts the spec.\n\n"
+                "## Spec conflicts\nux-r1-1 wants the error on the confirmation; the contract puts it on password.\n")
+        s.job("advance", job_id, "document")
+        s.document(job_id, status="Not shipped")
+        s.job("advance", job_id, "needs-human")
+        self.assertIn("the contract puts it on password", (s.job_dir(job_id) / "decision.md").read_text())
 
     def test_feedback_starts_a_new_round(self):
         s = self.s

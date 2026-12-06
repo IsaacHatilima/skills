@@ -285,11 +285,23 @@ Historical branch verification, not a claim about deployment or every later impl
         path.write_text(path.read_text().replace("VERDICT: CHANGES", "VERDICT: PASS", 1))
         self.refused(job_id, "teach")
 
-    def test_missing_learning_skill_cannot_start_the_teacher(self):
+    def test_without_a_learning_skill_the_teacher_is_skipped(self):
         job_id, _, _ = self.second_review()
         self.s.learning_skill_path.unlink()
         self.refused(job_id, "teach")
-        self.assertEqual(self.s.job_json(job_id)["stage"], "review")
+        self.s.job("advance", job_id, "document")
+        job = self.s.job_json(job_id)
+        self.assertEqual((job["stage"], job["outcome"]), ("document", "reviews passed"))
+        self.assertEqual(job["untaught_findings"], ["code-r1-1"])
+        self.assertIsNone(job["teaching"])
+        self.assertIn("Learning skill: none installed, so skip lessons.", self.s.job("header", job_id).stdout)
+
+    def test_without_a_learning_skill_resolutions_are_still_validated(self):
+        job_id, _, _ = self.second_review()
+        self.s.learning_skill_path.unlink()
+        path = self.s.job_dir(job_id) / "round-2/resolutions-code.json"
+        path.write_text(path.read_text().replace('"fixed"', '"repaired"'))
+        self.refused(job_id, "document")
 
     def test_teacher_cannot_change_application_code_or_feature_documentation(self):
         s = self.s

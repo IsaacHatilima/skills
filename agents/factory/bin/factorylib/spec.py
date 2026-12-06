@@ -12,6 +12,14 @@ from .jobfiles import job_dir, text_section
 from .project import Refused, require
 
 SPEC_SECTIONS = ("Summary", "Project", "Skills", "Acceptance criteria", "Documentation")
+# Install with every stack and are every job's review standard, so a READY spec must assign each one.
+QUALITY_SKILLS = {
+    "quality/review": "reviewer-code",
+    "quality/thermo-nuclear-review": "reviewer-code",
+    "quality/deslop": "reviewer-code",
+    "quality/simplicity": "reviewer-code",
+    "quality/security-review": "reviewer-security",
+}
 DOC_STATUSES = ("Shipped", "Not shipped")
 
 
@@ -26,7 +34,7 @@ def skills_status(text):
 
 
 def skill_rows(text):
-    """(skill id, resolved path) for each row of the spec's Skills table."""
+    """(skill id, resolved path, roles) for each row of the spec's Skills table."""
     rows = [line for line in (text_section(text, "Skills") or "").splitlines()
             if line.strip().startswith("|")]
     if not rows:
@@ -35,19 +43,21 @@ def skill_rows(text):
     if "resolved path" not in head:
         raise Refused("spec.md's Skills table has no `Resolved path` column")
     col = head.index("resolved path")
+    roles_col = head.index("roles") if "roles" in head else None
     out = []
     for row in rows[1:]:
         if re.fullmatch(r"\|[\s:|-]+\|", row.strip()):
             continue
         cells = _cells(row)
         path = cells[col].strip("` ") if col < len(cells) else ""
-        out.append((cells[0].strip("` "), path))
+        roles = cells[roles_col] if roles_col is not None and roles_col < len(cells) else ""
+        out.append((cells[0].strip("` "), path, roles))
     return out
 
 
 def missing_skills(text):
     missing = []
-    for skill, path in skill_rows(text):
+    for skill, path, _ in skill_rows(text):
         readable = path and "unavailable" not in path.lower() and Path(path).expanduser().is_file()
         if not readable:
             missing.append(f"{skill} ({path or 'no path'})")
@@ -78,6 +88,13 @@ def check_spec(job, want):
         require(text_section(text, "Blocked"), "a BLOCKED spec.md needs a ## Blocked section")
         return
     doc_page(text)
+    assigned = {}
+    for skill, _, roles in skill_rows(text):
+        assigned.setdefault(skill, set()).update(re.findall(r"[a-z][a-z-]+", roles))
+    unassigned = [f"{skill} for {role}" for skill, role in QUALITY_SKILLS.items()
+                  if role not in assigned.get(skill, set())]
+    require(not unassigned, "spec.md's Skills table must assign every quality skill: missing "
+            + ", ".join(unassigned) + ". If one isn't installed, the spec is BLOCKED.")
     missing = missing_skills(text)
     require(not missing, f"spec.md selects skills that can't be read: {'; '.join(missing)}")
 

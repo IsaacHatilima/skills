@@ -87,6 +87,9 @@ def main(args):
         sys.exit(1)
     state = load()
     state["calls"].append(args)
+    if args[:2] == ["auth", "status"]:
+        save(state)
+        sys.exit(1 if os.environ.get("FAKE_GH_SIGNED_OUT") else 0)
     if args[:2] == ["api", "user"]:
         out = OPERATOR
     elif args[0] == "pr":

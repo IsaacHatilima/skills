@@ -2,7 +2,11 @@
   "concurrency": 3,
   "max_rounds": 3,
   "base_branch": "main",
+  "delivery": "auto",
   "merge_method": "merge",
+  "scaffold": { "domain_driver": "domain-driver" },
+  "browser": { "command": "agent-browser" },
+  "job_database": null,
   "knowledge": { "root": "Knowledge" },
   "routing": {
     "low": ["code"],

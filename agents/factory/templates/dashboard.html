@@ -340,10 +340,14 @@ async function roundVerdicts(job, n) {
   const key = `${job.id}/${n}`
   if (roundCache.has(key)) return roundCache.get(key)
   const dir = `jobs/${job.id}/round-${n}/`
-  const v = { gate: verdictOf(await fetchFirst(dir + 'checks.md')), reviews: {} }
+  const current = n === job.round
+  // In the current round, ask only for files job.json says exist, so nothing 404s.
+  const gateRan = !current || Boolean(job.gate)
+  const v = { gate: gateRan ? verdictOf(await fetchFirst(dir + 'checks.md')) : 'pending', reviews: {} }
   if (v.gate === 'PASS') {
     await Promise.all(reviewersOf(job).map(async (r) => {
-      v.reviews[r] = verdictOf(await fetchFirst(`${dir}review-${r}.md`))
+      const written = !current || ['PASS', 'CHANGES', 'invalid'].includes((job.reviews || {})[r])
+      v.reviews[r] = written ? verdictOf(await fetchFirst(`${dir}review-${r}.md`)) : 'pending'
     }))
   }
   const settled = v.gate === 'FAIL' || (v.gate === 'PASS' && Object.values(v.reviews).every((x) => x === 'PASS' || x === 'CHANGES'))
@@ -402,7 +406,7 @@ function card(job, rounds) {
   const meta = [
     risk ? `<span class="risk-${esc(risk)}">${esc(risk)}</span>` : '',
     job.doc ? `<span class="doc-${esc(job.doc.split(' ')[0])}">docs: ${esc(job.doc.toLowerCase())}</span>` : '',
-    `<span>$${Number(job.cost_usd).toFixed(2)} · ${tokens(job.tokens)}</span>`,
+    `<span>${costLabel(Number(job.cost_usd), job.unpriced_models)} · ${tokens(job.tokens)}</span>`,
     `<span>${elapsed(job)}</span>`,
   ].join('')
   return `
@@ -448,7 +452,14 @@ async function render() {
   const running = jobs.filter((j) => LIVE.has(j.stage)).length
   const cost = jobs.reduce((sum, j) => sum + Number(j.cost_usd), 0)
   const used = jobs.reduce((sum, j) => sum + Number(j.tokens ?? 0), 0)
-  $('totals').textContent = `${running} running · $${cost.toFixed(2)} API-equivalent · ${tokens(used)}`
+  const unpriced = jobs.flatMap((j) => j.unpriced_models ?? [])
+  $('totals').textContent = `${running} running · ${costLabel(cost, unpriced)} API-equivalent · ${tokens(used)}`
+}
+
+// Mirrors cost.cost_label: tokens from a model without a price make the cost partial, not free.
+function costLabel(usd, unpriced) {
+  if (!unpriced?.length) return `$${usd.toFixed(2)}`
+  return usd ? `$${usd.toFixed(2)}+?` : 'unpriced'
 }
 
 async function poll() {
@@ -521,7 +532,7 @@ const firstLines = new Map()
 async function refreshDrawer() {
   const job = jobs.find((j) => j.id === openJobId)
   if (!job) return
-  $('d-num').textContent = `${job.id} · ${job.stage}${job.round ? ` · round ${job.round}` : ''} · $${Number(job.cost_usd).toFixed(2)} · ${tokens(job.tokens)} · ${elapsed(job)}`
+  $('d-num').textContent = `${job.id} · ${job.stage}${job.round ? ` · round ${job.round}` : ''} · ${costLabel(Number(job.cost_usd), job.unpriced_models)} · ${tokens(job.tokens)} · ${elapsed(job)}`
   $('d-title').textContent = job.title
   $('d-links').innerHTML = links(job)
 

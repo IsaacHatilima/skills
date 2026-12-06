@@ -1,5 +1,6 @@
-"""A throwaway project for the factory's scripts: a git repo with a bare origin,
-a fake `gh` on PATH, an installed skill catalog, and helpers that play each agent."""
+"""A throwaway project for the factory's scripts: a git repo with a bare origin
+(or, with remote=False, a git-init-only repo), a fake `gh` on PATH, an installed
+skill catalog, and helpers that play each agent."""
 
 import json
 import os
@@ -15,7 +16,8 @@ FAKE_GH = Path(__file__).resolve().parent / "fake_gh.py"
 
 
 class Sandbox:
-    def __init__(self):
+    def __init__(self, remote=True):
+        self.remote = remote
         self.tmp = Path(tempfile.mkdtemp(prefix="factory-test-")).resolve()
         self.repo = self.tmp / "repo"
         self.state_file = self.tmp / "gh.json"
@@ -49,6 +51,14 @@ class Sandbox:
 
     def _init_git(self):
         (self.tmp / "home").mkdir()
+        if not self.remote:
+            self.repo.mkdir()
+            self.git("init", "-b", "main")
+            (self.repo / "README.md").write_text("# Calculator\n")
+            (self.repo / "src.txt").write_text("add\n")
+            self.git("add", "README.md", "src.txt")
+            self.git("commit", "-m", "Initial commit")
+            return
         origin = self.tmp / "origin.git"
         self.run("git", "init", "--bare", "-b", "main", str(origin), cwd=self.tmp)
         self.run("git", "clone", str(origin), str(self.repo), cwd=self.tmp)
@@ -65,10 +75,14 @@ class Sandbox:
 
     def _init_skills(self):
         skills = self.repo / ".ai" / "skills"
-        (skills / "quality-review").mkdir(parents=True)
+        skills.mkdir(parents=True)
         (skills / "catalog.md").write_text("# Shared skill catalog\n")
-        self.skill_path = skills / "quality-review" / "SKILL.md"
-        self.skill_path.write_text("---\nname: quality-review\ndescription: Review.\n---\n")
+        self.quality_paths = {}
+        for name in ("review", "thermo-nuclear-review", "deslop", "simplicity", "security-review"):
+            (skills / f"quality-{name}").mkdir()
+            path = self.quality_paths[f"quality/{name}"] = skills / f"quality-{name}" / "SKILL.md"
+            path.write_text(f"---\nname: quality-{name}\ndescription: Review.\n---\n")
+        self.skill_path = self.quality_paths["quality/review"]
         learning = skills / "knowledge-learning"
         learning.mkdir()
         self.learning_skill_path = learning / "SKILL.md"
@@ -102,9 +116,9 @@ class Sandbox:
         return json.loads(self.state_file.read_text())
 
     def create(self, title="Add a subtract function", description="Please add subtract.\n", *, start=True,
-               source=None, key=None, url=None):
+               source=None, key=None, url=None, base=None):
         args = ["create", title]
-        for flag, value in (("--source", source), ("--key", key), ("--url", url)):
+        for flag, value in (("--base", base), ("--source", source), ("--key", key), ("--url", url)):
             if value is not None:
                 args += [flag, value]
         job_id = self.job(*args, input=description).stdout.strip()
@@ -149,8 +163,12 @@ class Sandbox:
             Add subtract.
             """)
 
-    def spec(self, job_id, status="READY", skill_path=None):
+    def spec(self, job_id, status="READY", skill_path=None, omit=()):
         path = skill_path or self.skill_path
+        rows = "".join(
+            f"| {skill} | . | {'reviewer-security' if skill.endswith('security-review') else 'reviewer-code'} "
+            f"| {p} | quality |\n            "
+            for skill, p in self.quality_paths.items() if skill != "quality/review" and skill not in omit)
         blocked = "\n## Blocked\nThe nest/actions skill isn't installed.\n" if status == "BLOCKED" else ""
         self.write(job_id, "spec.md", f"""
             # Subtract
@@ -169,6 +187,7 @@ class Sandbox:
             | Skill | Package or scope | Roles | Resolved path | Why |
             |---|---|---|---|---|
             | quality/review | . | reviewer-code | {path} | review |
+            {rows}
 
             ## Acceptance criteria
             1. subtract works: run it.
@@ -185,14 +204,14 @@ class Sandbox:
         (wt / path).write_text(text)
         self.git("add", path, cwd=wt)
         self.git("commit", "-m", message, cwd=wt)
-        if push:
+        if push and self.remote:
             self.git("push", "-u", "origin", self.job_json(job_id)["branch"], cwd=wt)
 
     def build(self, job_id, status="READY", path="subtract.txt", open_pr=True):
         if status == "READY":
             self.commit(job_id, path, "subtract\n")
             branch = self.job_json(job_id)["branch"]
-            if open_pr and self.run("gh", "pr", "view", branch, check=False).returncode != 0:
+            if open_pr and self.remote and self.run("gh", "pr", "view", branch, check=False).returncode != 0:
                 self.run("gh", "pr", "create", "--draft", "--base", "main", "--head", branch,
                          "--title", "Subtract", "--body", f"Factory job: {job_id}")
         blocked = "\n## Blocked\nThe spec contradicts itself.\n" if status == "BLOCKED" else ""
@@ -214,9 +233,9 @@ class Sandbox:
         self.git("add", *paths, cwd=wt)
         self.git("commit", "-m", "docs: document Subtract", cwd=wt)
 
-    def start_job(self, risk="low", surfaces="none"):
+    def start_job(self, risk="low", surfaces="none", title="Add a subtract function", base=None):
         """Create a local description-based job and take it to the build stage."""
-        job_id = self.create()
+        job_id = self.create(title, base=base)
         self.intake(job_id, risk=risk, surfaces=surfaces)
         self.route(job_id)
         self.job("advance", job_id, "spec")

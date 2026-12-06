@@ -11,9 +11,13 @@ import os
 import shutil
 from pathlib import Path
 
-from .project import TEMPLATES, factory_dir, repo, run
+from .project import TEMPLATES, factory_dir, has_origin, repo, run
 
 GITIGNORE_LINES = ("/factory/jobs/", "/.worktrees/")
+# factory/ holds tool-written files (config.json, a dashboard.html that init rewrites), so the
+# project's formatter leaves them alone. Only for formatters that read .prettierignore.
+PRETTIER_IGNORE_LINES = ("/factory/",)
+PRETTIER_IGNORE_TOOLS = ('"prettier"', '"oxfmt"', '"vite-plus"')
 PROJECT_CATALOG = ".ai/skills/catalog.md"
 USER_CATALOG = "~/.ai/skills/catalog.md"
 
@@ -25,7 +29,8 @@ def default_branch():
     for name in ("main", "master"):
         if run(["git", "rev-parse", "--verify", "--quiet", name], check=False).returncode == 0:
             return name
-    return "main"
+    current = run(["git", "symbolic-ref", "--short", "HEAD"], check=False).stdout.strip()
+    return current or "main"
 
 
 def catalog_path():
@@ -75,11 +80,44 @@ def ignore_runtime_paths(report):
     report.append(f"{'updated' if missing else 'kept':<9} .gitignore ({', '.join(GITIGNORE_LINES)})")
 
 
+def delivery_line(config):
+    """What config.json `delivery` will mean for the next job. Checking gh is left to the job."""
+    setting = config.get("delivery", "auto")
+    local = (f"jobs branch from {config['base_branch']}, and an approved job merges into it locally, "
+             "with no push or PR")
+    if setting == "local" or (setting == "auto" and not has_origin()):
+        return f"delivery  local ({'set in config.json' if setting == 'local' else 'no origin remote'}): {local}"
+    if setting == "github":
+        return "delivery  github: jobs push their branch, open a PR and merge it with gh"
+    return "delivery  auto: github while gh is signed in, otherwise local"
+
+
+def uses_prettier_ignore():
+    if (repo() / ".prettierignore").exists():
+        return True
+    package = repo() / "package.json"
+    return package.is_file() and any(tool in package.read_text() for tool in PRETTIER_IGNORE_TOOLS)
+
+
+def ignore_in_formatter(report):
+    if not uses_prettier_ignore():
+        return
+    path = repo() / ".prettierignore"
+    text = path.read_text() if path.exists() else ""
+    missing = [line for line in PRETTIER_IGNORE_LINES if line not in text.splitlines()]
+    if missing:
+        prefix = "" if not text or text.endswith("\n") else "\n"
+        path.write_text(text + prefix + "\n".join(missing) + "\n")
+    report.append(f"{'updated' if missing else 'kept':<9} .prettierignore ({', '.join(PRETTIER_IGNORE_LINES)})")
+
+
 def init():
     """Set the project up. Returns (report lines, whether everything succeeded)."""
     report = []
     config = write_files(report)
     ignore_runtime_paths(report)
+    ignore_in_formatter(report)
+    report.append(delivery_line(config))
     catalog = Path(os.path.expanduser(config["skills"]["catalog"]))
     catalog = catalog if catalog.is_absolute() else repo() / catalog
     if not catalog.is_file():

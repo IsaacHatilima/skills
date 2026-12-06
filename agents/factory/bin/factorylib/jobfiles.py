@@ -6,7 +6,14 @@ import re
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from .project import Refused, base_branch, config, jobs_dir, repo
+from .project import (Refused, base_ref, browser_command, checks_command, config, delivery, domain_driver,
+                      job_database, jobs_dir, repo)
+
+DELIVERY_NOTE = {
+    "github": "github (push the branch and open a draft PR)",
+    "local": "local (no remote: commit on the branch, never push or open a PR)",
+    None: "chosen when intake accepts the job",
+}
 
 ROLE_PORT_OFFSETS = {"builder": 0, "ux": 1, "ui": 2}
 
@@ -114,8 +121,14 @@ def reviewers(job):
 
 
 def port(job, role):
+    return job_ports(job)[ROLE_PORT_OFFSETS[role]]
+
+
+def job_ports(job):
+    """Every port this job's agents may use: its own block of `ports.step`."""
     ports = config()["ports"]
-    return ports["base"] + ports["step"] * int(job["id"][:3]) + ROLE_PORT_OFFSETS[role]
+    start = ports["base"] + ports["step"] * int(job["id"][:3])
+    return range(start, start + ports["step"])
 
 
 def prompt_header(job, role=None):
@@ -130,10 +143,11 @@ def prompt_header(job, role=None):
         f"Main checkout: {repo()}.",
         f"Worktree: {job['worktree']}.",
         f"Branch: {job['branch']}.",
-        f"Base: origin/{base_branch()}.",
+        f"Base: {base_ref(job)}.",
+        f"Delivery: {DELIVERY_NOTE[delivery(job)]}.",
         f"Request: {job_dir(job['id']) / 'request.md'}.",
         f"Knowledge root: {knowledge_root(job)}/.",
-        f"Learning skill: {lesson_skill or 'unavailable (knowledge/learning)' }.",
+        f"Learning skill: {lesson_skill or 'none installed, so skip lessons'}.",
     ]
     source = job.get("source") or {}
     if source.get("key"):
@@ -144,7 +158,13 @@ def prompt_header(job, role=None):
         f"Skill catalog: {skills['catalog']}.",
         f"Skill selection: {skills['selection']}.",
         f"Skill roots: {', '.join(skills['roots']) or 'none'}.",
+        f"Domain-driver command: {domain_driver()}.",
+        f"Browser command: {browser_command()}.",
     ]
+    database = job_database(job)
+    if database:
+        parts.append(f"Job database: {database}.")
+    parts.append(f"Checks command: {checks_command(job)}.")
     if role:
         if role not in ROLE_PORT_OFFSETS:
             raise Refused(f"no port for {role!r}; use one of {', '.join(ROLE_PORT_OFFSETS)}")
