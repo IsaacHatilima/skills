@@ -16,7 +16,9 @@ DELIVERY_NOTE = {
     None: "chosen when intake accepts the job",
 }
 
-ROLE_PORT_OFFSETS = {"builder": 0, "ux": 1, "ui": 2}
+# Every role that may start the app gets its own port in the job's block, and its port + 5 for an API.
+ROLE_PORT_OFFSETS = {"builder": 0, "ux": 1, "ui": 2, "security": 3, "code": 4}
+BROWSER_ROLES = {"builder", "ux", "ui"}
 
 _locks = {}
 
@@ -40,8 +42,9 @@ def load(job_id):
     return json.loads(path.read_text())
 
 
-def read(job_id):
-    """Read a job without its lock: for the gate, which `job merge` runs while holding it."""
+def read(arg):
+    """Read a job, by id or number, without its lock: for the gate, which `job merge` runs while holding it."""
+    job_id = job_id_of(arg)
     path = job_dir(job_id) / "job.json"
     if not path.exists():
         raise Refused(f"no job {job_id}")
@@ -64,16 +67,21 @@ def all_jobs(lock=True):
     return [get(p.name) for p in sorted(jobs_dir().iterdir()) if (p / "job.json").exists()]
 
 
-def resolve(arg):
-    """A job by id (004-dark-mode) or local sequence number (4)."""
+def job_id_of(arg):
+    """The full id of a job given by id (004-dark-mode) or local sequence number (4)."""
     if arg.isdigit():
-        matches = [j for j in all_jobs(lock=False) if int(j["id"].split("-", 1)[0]) == int(arg)]
+        matches = [j["id"] for j in all_jobs(lock=False) if int(j["id"].split("-", 1)[0]) == int(arg)]
         if not matches:
             raise Refused(f"no job numbered {arg}")
-        return load(matches[0]["id"])
+        return matches[0]
     if not re.fullmatch(r"[0-9]+-[a-z0-9-]+", arg):
         raise Refused(f"invalid job id {arg!r}")
-    return load(arg)
+    return arg
+
+
+def resolve(arg):
+    """A job by id (004-dark-mode) or local sequence number (4)."""
+    return load(job_id_of(arg))
 
 
 @contextmanager
@@ -182,5 +190,6 @@ def prompt_header(job, role=None):
         if role not in ROLE_PORT_OFFSETS:
             raise Refused(f"no port for {role!r}; use one of {', '.join(ROLE_PORT_OFFSETS)}")
         parts.append(f"Port: {port(job, role)}.")
-        parts.append(f"Browser session: {browser_session(job, role)}.")
+        if role in BROWSER_ROLES:
+            parts.append(f"Browser session: {browser_session(job, role)}.")
     return " ".join(parts)

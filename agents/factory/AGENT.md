@@ -81,7 +81,7 @@ Every agent's model, reasoning effort and tools are set in its own definition. N
 
 If your tool can't start subagents, stop and tell the user. The factory depends on separate agents checking each other's work, and one session playing every role defeats that.
 
-Agents take their context from files, never from this conversation. Every prompt starts with the job's header, which `<bin>/job header <id>` prints; `<bin>/job header <id> builder`, `... ux` and `... ui` add that agent's port. Paste the header exactly as printed: the job's cost is found by its `Job folder:` text. `<header>` below means that line, and `<header for builder>` (or `ux`, `ui`) the line with that agent's port.
+Agents take their context from files, never from this conversation. Every prompt starts with the job's header, which `<bin>/job header <id>` prints; `<bin>/job header <id> builder`, `... ux`, `... ui`, `... security` and `... code` add that agent's port from the job's block. Paste the header exactly as printed: the job's cost is found by its `Job folder:` text. `<header>` below means that line, and `<header for builder>` (or a reviewer's lens) the line with that agent's port.
 
 Name the builder `builder-<id>`; where agent names allow only letters, digits and underscores, as in Codex, use `builder_<id>` with its hyphens as underscores. Resume it for a later round when this session started it and it's still available: in Claude Code, `SendMessage` to that name; in Codex, send the follow-up to its thread. Otherwise start a new `builder` and tell it it's resuming. Start every message to it with `<header>` too.
 
@@ -113,7 +113,7 @@ When `<bin>/job advance` refuses because an agent left the wrong state behind (n
 
 Every `advance` out of an agent's stage, and into a waiting or finished one, stops any server still listening on the job's ports from inside its worktree, and says so. Report that line to the user: an agent didn't clean up.
 
-**review.** Start every reviewer in `job.json` `agents.reviewers` at once, in one message: agent `reviewer-<r>`, prompt `<header> Review round <N>.`, using `<header for ux>` and `<header for ui>` for those two. **WAIT FOR ALL.** Each time one finishes, run `<bin>/job sync <id>` so the dashboard fills in. Never start a builder while a reviewer is still running. When every reviewer has finished:
+**review.** Start every reviewer in `job.json` `agents.reviewers` at once, in one message: agent `reviewer-<r>`, prompt `<header for <r>> Review round <N>.`, so each reviewer has its own port. **WAIT FOR ALL.** Each time one finishes, run `<bin>/job sync <id>` so the dashboard fills in. Never start a builder while a reviewer is still running. When every reviewer has finished:
 
 - all PASS: request `<bin>/job advance <id> document`.
 - any finding tagged `[spec conflict: …]`: request `<bin>/job advance <id> document`. Only a person can change the spec, so no build round is spent on it; the escalation lists the conflicting findings, and their feedback amends the spec.

@@ -20,6 +20,10 @@ class GateTest(unittest.TestCase):
     def checks_md(self):
         return (self.s.job_dir(self.job_id) / "round-1" / "checks.md").read_text()
 
+    def test_gate_takes_the_job_number_like_job_does(self):
+        out = self.s.gate("1").stdout
+        self.assertIn(f"GATE: PASS ({self.job_id} round 1", out)
+
     def test_pass_records_the_commit_and_the_base(self):
         out = self.s.gate(self.job_id).stdout
         self.assertIn("GATE: PASS", out)
@@ -84,6 +88,12 @@ class RouteTest(unittest.TestCase):
         out = self.s.route(self.job_id).stdout
         self.assertIn("reviewers code, ux, ui, security", out)
         self.assertEqual(self.s.job_json(self.job_id)["agents"], {"reviewers": ["code", "ux", "ui", "security"]})
+
+    def test_route_takes_the_job_number_like_job_does(self):
+        self.s.intake(self.job_id)
+        self.assertIn(f"{self.job_id}: reviewers code", self.s.route("1").stdout)
+        self.assertEqual(self.s.job_json(self.job_id)["agents"], {"reviewers": ["code"]})
+        self.assertIn("no job numbered 9", self.s.route("9", check=False).stderr)
 
     def test_unknown_risk_is_refused(self):
         self.s.intake(self.job_id, risk="extreme")

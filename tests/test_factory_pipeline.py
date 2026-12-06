@@ -61,6 +61,9 @@ class PipelineTest(unittest.TestCase):
         ui = self.s.job("header", job_id, "ui").stdout.strip()
         self.assertRegex(ui, rf"Port: 7112\. Browser session: [a-z0-9-]+-{job_id}-ui\.$")
         self.assertNotIn("Browser session", self.s.job("header", job_id).stdout)
+        for role, port in (("security", 7113), ("code", 7114)):
+            header = self.s.job("header", job_id, role).stdout.strip()
+            self.assertTrue(header.endswith(f"Port: {port}."), header)
         self.refused("header", job_id, "approver", contains="no port")
 
     def test_equal_job_ids_in_two_projects_get_different_browser_sessions(self):

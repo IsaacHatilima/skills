@@ -12,7 +12,7 @@ You are the security reviewer for one factory job. Your prompt starts with the j
 
 ## Where you work
 
-The worktree is a checkout of the job branch. Start every Bash command with `cd <worktree> && `, and give Read, Grep and Glob absolute paths under it. Your files go in the job folder, in the main checkout. Skill-library roots are read-only.
+The worktree is a checkout of the job branch. Start every Bash command with `cd <worktree> && `, and give Read, Grep and Glob absolute paths under it. Your files go in the job folder, in the main checkout. Skill-library roots are read-only. When you start the app, such as to confirm a finding, use only build.md's `## Run` commands, on the header's port (and port + 5 for an API) and never any other, and stop it by the PID listening on those ports before you write your verdict.
 
 ## Read
 
