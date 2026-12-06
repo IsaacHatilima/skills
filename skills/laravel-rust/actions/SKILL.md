@@ -35,6 +35,38 @@ Feature-local actions, one for every handler, are part of the domain-driven layo
 - Lists are paginated, never an unbounded `get()`. Call `paginate(15)`, which reads `?page` from the request, and return `Paginator<T>` (`laravel::pagination::Paginator`). Give it a deterministic order that ends with a unique column: `order_by(Blog::id.desc())` alone is enough, and a sort on any other column adds `id` as a tie-breaker. Return `paginator.appends(&filters)`, so the page links keep the query struct's filters and sort (`paginate` drops them otherwise). "Never an unbounded `get()`" is an addition to `writing-laravel-rust-apps`, whose `index` example calls `get()`.
 - A user-chosen sort arrives as an enum (see `validation`), and the action maps each variant to a column.
 - Writes that must succeed together run inside one `db::transaction(async |_| { .. }).await`. Calling it again from inside a transaction creates a savepoint, so an action may wrap its own writes and still join a caller's transaction.
+- A policy checks the record as it was loaded. When a write is allowed only in a certain stored state, such as a draft, a status transition or stock left, put that state in the write's condition and turn zero affected rows into a conflict. Keep the policy as well, for the user-facing denial:
+
+  ```rust
+  let updated = update!(Note::query().filter(Note::id.eq(note.id)).filter(Note::published_at.is_null()) {
+      title: input.title,
+      body: input.body,
+  })
+  .await?;
+  laravel::abort_if(updated == 0, 409)?;
+  ```
+
+  A query update skips the model's hooks and events. When the model has hooks, lock the row inside a transaction, recheck the state there, and update the instance:
+
+  ```rust
+  db::transaction(async |_| {
+      let mut note = Note::query()
+          .filter(Note::id.eq(note.id))
+          .lock_for_update()
+          .first_or_fail()
+          .await?;
+      laravel::abort_if(note.published_at.is_some(), 409)?;
+      update!(note {
+          title: input.title,
+          body: input.body,
+      })
+      .await?;
+      Ok(note)
+  })
+  .await
+  ```
+
+  An instance update writes only the columns that changed, so a stale instance can overwrite a concurrent change to the columns it sets, but never resets the ones it leaves alone.
 - The database has the final say on uniqueness. Two concurrent requests can both pass `unique(User::email)`, so turn the unique-index violation into the same field error the rule gives (see the example).
 - Side effects that depend on committed writes:
   - Dispatch a queued job or an event. Inside a transaction, both wait for the commit.
