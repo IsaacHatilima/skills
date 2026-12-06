@@ -4,7 +4,7 @@ Any workflow can select skills from this library. Selection depends on its task 
 
 ## Resolve skill files
 
-Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, planning and knowledge skills are installed when picked; the quality skills are installed with every selection. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
+Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, planning and knowledge skills are installed when picked; the quality skills come with any Laravel Rust skill or the factory. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
 
 Resolve a selected skill in this order:
 

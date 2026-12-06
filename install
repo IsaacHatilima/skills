@@ -13,7 +13,8 @@ skills/knowledge/, as installed (`laravel-rust-models`, `planning-brainstorming`
 `knowledge-learning`) or by their bare name when only one group has it
 (`models`), plus `factory`, or `all` for every skill and the factory.
 The quality skills in skills/quality/ (review, deslop, simplicity,
-thermo-nuclear-review, security-review) are installed with anything you pick.
+thermo-nuclear-review, security-review) come along when you pick a Laravel
+Rust skill or the factory, not with planning or knowledge skills alone.
 
 Without --project, everything goes into your home directory, for every
 project. Every skill has one copy, in <root>/.ai/skills/, with <root> your
@@ -22,7 +23,7 @@ instruction files: AGENTS.md and CLAUDE.md in a project, or ~/.codex/AGENTS.md
 and ~/.claude/CLAUDE.md for your account.
 
   <root>/.ai/skills/<group>-<name>/       each skill you pick, such as laravel-rust-models
-  <root>/.ai/skills/quality-<name>/       each quality skill, always
+  <root>/.ai/skills/quality-<name>/       each quality skill, with a Laravel Rust skill or the factory
   <root>/.ai/skills/catalog.md            the catalog the factory resolves skills from
   <root>/.ai/skills/factory/              the factory: AGENT.md, bin/, templates/, references/
   <root>/.claude/skills/factory/SKILL.md  a pointer that makes /factory a Claude Code command
@@ -50,7 +51,7 @@ SKILLS = SOURCE / "skills"
 STACK = "laravel-rust"
 # Offered in the checklist, in this order: the stack, then the skills that suit any stack.
 GROUPS = (STACK, "planning", "knowledge")
-# Installed with every selection: the review agents use them on every job.
+# Installed with any Laravel Rust skill or the factory: the review agents use them on every job.
 QUALITY = "quality"
 ROLE_FIELDS = ("name", "description", "claude-model", "claude-tools", "claude-effort",
                "codex-model", "codex-reasoning-effort")
@@ -177,7 +178,7 @@ def listing():
     always = ", ".join(native(name, QUALITY) for name, _ in library(QUALITY))
     groups = ", ".join(f"skills/{group}/" for group in GROUPS)
     return f"Skills and workflows ({groups}, agents/):\n" + "\n".join(lines) + \
-        f"\nInstalled with any of them (skills/quality/): {always}"
+        f"\nInstalled with any Laravel Rust skill or the factory (skills/quality/): {always}"
 
 
 def installed(root):
@@ -353,6 +354,13 @@ def plan_factory(files, root, hosts, user):
                 codex_agent(fields, body).encode(), False)
 
 
+def quality(skills, factory):
+    """The quality skills that come with this selection: all of them with a Laravel Rust skill or the factory."""
+    if factory or any(group == STACK for group, _ in skills):
+        return [name for name, _ in library(QUALITY)]
+    return []
+
+
 def plan(root, hosts, skills, factory, user):
     """Every file to write: {absolute path: (bytes, executable)}."""
     files = {}
@@ -361,9 +369,8 @@ def plan(root, hosts, skills, factory, user):
     if not skills and not factory:
         return files
     files[root / SKILLS_HOME / "catalog.md"] = ((SKILLS / "catalog.md").read_bytes(), False)
-    quality = [name for name, _ in library(QUALITY)]
     chosen = [entry for group, name in skills for entry in skill_files([name], group)]
-    for folder, rel, data in chosen + skill_files(quality, QUALITY):
+    for folder, rel, data in chosen + skill_files(quality(skills, factory), QUALITY):
         files[root / SKILLS_HOME / folder / rel] = (data, False)
     return files
 
@@ -522,8 +529,9 @@ def interactive():
 
 def summary(root, skills, factory, hosts, written, total):
     lines = [f"{written} of {total} files written under {root} ({total - written} already current).",
-             f"Skills: {', '.join(native(name, group) for group, name in skills) or 'none'}.",
-             f"Quality skills: {', '.join(native(name, QUALITY) for name, _ in library(QUALITY))}."]
+             f"Skills: {', '.join(native(name, group) for group, name in skills) or 'none'}."]
+    if review := quality(skills, factory):
+        lines.append(f"Quality skills: {', '.join(native(name, QUALITY) for name in review)}.")
     if factory:
         lines.append("Factory installed. In each project, run once:")
         if "claude" in hosts:

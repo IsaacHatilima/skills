@@ -102,7 +102,7 @@ class InstallTest(unittest.TestCase):
 
     def test_skills_outside_the_stack_install_under_their_group_prefix(self):
         self.install("planning-brainstorming", "learning", "--project", str(self.project))
-        self.assertEqual(self.installed(), {"planning-brainstorming", "knowledge-learning", "quality-review"})
+        self.assertEqual(self.installed(), {"planning-brainstorming", "knowledge-learning"})
         for name in ("planning-brainstorming", "knowledge-learning"):
             self.assertEqual(claude_frontmatter(self.skills / name / "SKILL.md")["name"], name)
         self.assertEqual((self.skills / "planning-brainstorming/LICENSE").read_text(), "MIT License\n")
@@ -137,11 +137,11 @@ class InstallTest(unittest.TestCase):
         self.assertRegex(out, r"(?m)^Skills and workflows \(skills/laravel-rust/, skills/planning/, skills/knowledge/, agents/\):$")
         self.assertRegex(out, r"(?m)^  factory\s+Workflow: ")
         self.assertNotIn("actions", out)
-        self.assertRegex(out, r"(?m)^Installed with any of them \(skills/quality/\): quality-review$")
+        self.assertRegex(out, r"(?m)^Installed with any Laravel Rust skill or the factory \(skills/quality/\): quality-review$")
         self.assertNotRegex(out, r"(?m)^  quality-review")
 
-    def test_quality_skills_install_with_every_selection(self):
-        for selection in (["models"], ["factory"], ["all"]):
+    def test_quality_skills_install_with_a_laravel_rust_skill_or_the_factory(self):
+        for selection in (["models"], ["factory"], ["all"], ["planning-brainstorming", "laravel-rust-models"]):
             project = self.tmp / ("app-" + "-".join(selection))
             project.mkdir()
             out = self.install(*selection, "--project", str(project)).stdout
@@ -150,6 +150,22 @@ class InstallTest(unittest.TestCase):
             self.assertEqual((skill / "references/checks.md").read_text(), "# Checks\n", selection)
             self.assertIn("| `quality-review` | reviewing a diff. |", (project / "AGENTS.md").read_text(), selection)
             self.assertIn("Quality skills: quality-review.", out, selection)
+
+    def test_planning_or_knowledge_skills_alone_install_no_quality_skills(self):
+        for selection in (["planning-brainstorming"], ["planning-brainstorming", "knowledge-learning"]):
+            project = self.tmp / ("app-" + "-".join(selection))
+            project.mkdir()
+            out = self.install(*selection, "--project", str(project)).stdout
+            installed = {p.parent.name for p in (project / ".ai/skills").glob("*/SKILL.md")}
+            self.assertFalse({name for name in installed if name.startswith("quality-")}, selection)
+            self.assertNotIn("| `quality-", (project / "AGENTS.md").read_text(), selection)
+            self.assertNotIn("Quality skills:", out, selection)
+
+    def test_a_planning_install_keeps_quality_skills_already_there(self):
+        self.install("models", "--project", str(self.project))
+        self.install("planning-brainstorming", "--project", str(self.project))
+        self.assertEqual(self.installed(), {"laravel-rust-models", "planning-brainstorming", "quality-review"})
+        self.assertIn("| `quality-review` |", (self.project / "AGENTS.md").read_text())
 
     def test_nothing_selected_installs_no_quality_skills_either(self):
         res = self.install("--project", str(self.project), check=False)

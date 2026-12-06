@@ -21,7 +21,7 @@ skills/
   laravel-rust/<name>/     one folder per skill, with a SKILL.md
   planning/brainstorming/  brainstorm and grill an idea, one question at a time
   knowledge/learning/      retrieve and record project lessons
-  quality/<name>/          review skills, installed with every selection
+  quality/<name>/          review skills, installed with any Laravel Rust skill or the factory
   archive/                 the previous skills; never installed
 tests/                     python3 -m unittest discover -s tests
 ```
@@ -36,7 +36,7 @@ Add future workflows under `agents/<name>/`, with an `AGENT.md` entrypoint and t
 
 ## Skills
 
-Every skill lives in `skills/<group>/<name>/SKILL.md`, with lowercase, hyphenated names and YAML `name`/`description` frontmatter whose description says when to use it. The groups are `laravel-rust`, `planning` and `knowledge`, which the checklist offers, and `quality`, which installs with every selection. Add supporting files only when needed, and register each skill in [the catalog](skills/catalog.md) as `<group>/<name>`; it installs as `<group>-<name>`. `skills/archive/` keeps the earlier Laravel, Nest, Next, frontend and brand skills for reference; the installer ignores it.
+Every skill lives in `skills/<group>/<name>/SKILL.md`, with lowercase, hyphenated names and YAML `name`/`description` frontmatter whose description says when to use it. The groups are `laravel-rust`, `planning` and `knowledge`, which the checklist offers, and `quality`, which installs whenever a Laravel Rust skill or the factory does, but not with planning or knowledge skills alone. Add supporting files only when needed, and register each skill in [the catalog](skills/catalog.md) as `<group>/<name>`; it installs as `<group>-<name>`. `skills/archive/` keeps the earlier Laravel, Nest, Next, frontend and brand skills for reference; the installer ignores it.
 
 ## Installing
 
