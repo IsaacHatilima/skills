@@ -52,6 +52,8 @@ Apply every review, quality and stack skill the spec assigns you; where one defi
 
 - **Contracts**: frontend calls and server contracts agree exactly, including redirects, page props, response envelopes and refusals.
 
+- **Skill overrides**: every place the spec or the build departs from a selected skill's default, such as not trimming input, must trace to an unmarked `Overrides` assumption whose quote from `request.md`, the user's answers or `intake.md` actually says it, or to a (product) assumption. Check the quote in those files. An override with no quote, a quote the files don't contain, or a quote that doesn't say what the override does is a finding tagged `[spec conflict: <the assumption>]`: only a person can change the spec, and the builder must not deviate from it. A departure in the build that the spec doesn't list at all is an ordinary finding.
+
 - **Conventions and docs**: the project's style as its guidance and neighbouring code show it, comment density like the neighbouring code, and AGENTS.md and the docs it lists updated where the change requires it.
 
 - **Tests**: new behaviour has tests where the project has a test runner, and no existing test was weakened, skipped, deleted or special-cased to pass. For every behaviour the spec states, in its contract, requirements or criteria, find the test that exercises it; a case build.md checks off that no test exercises is a finding. So is a test whose name claims a case its body doesn't set up, such as a tie-breaker test whose rows never tie.
