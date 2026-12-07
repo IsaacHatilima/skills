@@ -198,10 +198,20 @@ class CommandsTest(unittest.TestCase):
         job_id = s.start_job()
         s.build(job_id)
         out = s.job("reject", job_id, input="Not now.\n").stdout
-        self.assertIn(f"kept factory/{job_id}: it has commits of its own", out)
+        self.assertIn(f"kept factory/{job_id}: it has commits main doesn't", out)
         self.assertFalse(s.worktree(job_id).exists())
         self.assertNotEqual(s.git("branch", "--list", f"factory/{job_id}"), "")
         self.assertEqual(s.gh_state()["prs"]["100"]["state"], "CLOSED")
+
+    def test_a_branch_the_base_already_has_is_deleted(self):
+        s = self.s
+        job_id = s.start_job()
+        s.build(job_id)
+        s.git("merge", "--ff-only", f"factory/{job_id}")
+        s.git("push", "origin", "main")
+        out = s.job("reject", job_id, input="Already in main.\n").stdout
+        self.assertNotIn("kept", out)
+        self.assertEqual(s.git("branch", "--list", f"factory/{job_id}"), "")
 
     def test_uncommitted_work_needs_force_to_discard(self):
         s = self.s

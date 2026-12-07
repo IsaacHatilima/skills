@@ -451,12 +451,20 @@ def refresh_skills(job):
     return changed
 
 
-def own_commits(job):
-    """How many commits the job's branch has that its fork point doesn't."""
+def unmerged_commits(job):
+    """How many commits on the job's branch its base branch doesn't have now.
+
+    Compared with the base as it is, not the fork point: a branch already merged or
+    fast-forwarded into the base has nothing left to lose.
+    """
     tip = run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{job['branch']}"], check=False).stdout.strip()
-    if not tip or not job.get("fork"):
+    if not tip:
         return 0
-    return int(run(["git", "rev-list", "--count", f"{job['fork']}..{tip}"]).stdout.strip() or 0)
+    base = base_ref(job) if job.get("delivery") else base_branch(job)
+    res = run(["git", "rev-list", "--count", f"{base}..{tip}"], check=False)
+    if res.returncode != 0 and job.get("fork"):
+        res = run(["git", "rev-list", "--count", f"{job['fork']}..{tip}"], check=False)
+    return int(res.stdout.strip() or 0) if res.returncode == 0 else 0
 
 
 def check_rejectable(job, force=False):
@@ -469,8 +477,8 @@ def check_rejectable(job, force=False):
 
 
 def to_rejected_by_operator(job, old):
-    """`job reject`: retire the job from any unfinished stage. A branch with commits is kept."""
-    keep = own_commits(job)
+    """`job reject`: retire the job from any unfinished stage. A branch with unmerged commits is kept."""
+    keep = unmerged_commits(job)
     job["kept_branch"] = job["branch"] if keep else None
     if delivery(job) != "github":
         return

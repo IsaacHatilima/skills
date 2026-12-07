@@ -19,7 +19,7 @@ Usage:
   job feedback <job>             needs-human → build (or spec, if blocked there), with your feedback (stdin) as feedback-<k>.md
   job reject <job> [--force]     any unfinished stage → rejected, with your reason (stdin) as rejection.md;
                                 stop the job's agent first. Removes the worktree, refusing uncommitted
-                                changes without --force, and keeps a branch with commits of its own
+                                changes without --force, and keeps a branch with commits the base lacks
   job agents <job> <json>        record the routed reviewers (called by bin/route)
   job sync <job>                 refresh reviews, gate and cost from the job's files
   job summary [<job>...]         table of jobs: source, stage, PR, docs, cost, time
@@ -274,7 +274,7 @@ def cmd_reject(args, text):
     save(job)
     print(f"{job['id']}: rejected")
     if job.get("kept_branch"):
-        print(f"kept {job['kept_branch']}: it has commits of its own. Delete it with "
+        print(f"kept {job['kept_branch']}: it has commits {base_branch(job)} doesn't. Delete it with "
               f"`git branch -D {job['kept_branch']}` once nothing on it is needed.")
 
 
