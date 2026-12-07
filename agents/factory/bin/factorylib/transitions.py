@@ -353,16 +353,42 @@ def from_teach(job, stage):
 def from_document(job, stage):
     shipped = job.get("outcome") == SHIPPED
     require(job.get("outcome"), "the job has no documentation outcome")
-    require(shipped == (stage == "approve"),
+    # A shipped job escalates only when the checks still fail with the documenter's commit.
+    docs_fail = shipped and stage == "needs-human" and documented_commit_fails(job)
+    require(shipped == (stage == "approve") or docs_fail,
             f"the outcome is {job['outcome']!r}: go to {'approve' if shipped else 'needs-human'}")
     verify_documentation(job)
+    if stage == "approve":
+        check_documented_commit(job)
     if job["pr"]:
         git(job, "push", "origin", job["branch"])
     job["doc_head"] = head(job)
-    if shipped:
+    if stage == "approve":
         check_skills(job)
+    elif docs_fail:
+        escalate(job, f"The reviews passed, but the project's checks fail with the documentation commit: "
+                      f"see round-{job['round']}/doc-checks.md.")
     else:
         escalate(job, job["escalation"])
+
+
+def check_documented_commit(job):
+    """The gate's checks pass with the documenter's commit, which the earlier gate never saw."""
+    gate = Path(__file__).resolve().parents[1] / "gate"
+    res = subprocess.run([str(gate), job["id"], "--docs"], capture_output=True, text=True)
+    report = f"round-{job['round']}/doc-checks.md"
+    require(res.returncode == 0,
+            f"the checks fail with the documenter's commit: see {report} and doc-checks.log. Resume the "
+            f"documenter to fix its Documentation/ files.\n\n{(res.stdout or res.stderr).strip()}")
+
+
+def documented_commit_fails(job):
+    """The last docs gate failed on the commit now checked out."""
+    report = round_dir(job) / "doc-checks.md"
+    if not report.exists():
+        return False
+    fields = header(report)
+    return fields.get("GATE") == "FAIL" and fields.get("COMMIT") == head(job)
 
 
 def verify_documentation(job):

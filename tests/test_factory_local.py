@@ -44,6 +44,43 @@ class LocalDeliveryTest(unittest.TestCase):
         self.assertIn("Base: main. Delivery: local (no remote", header)
         self.assertNotIn("Tools:", header)
 
+    def test_the_documentation_commit_must_pass_the_checks_before_approval(self):
+        s = self.s
+        # The project's format check: it fails on badly formatted Markdown.
+        s.setup_factory(checks='! grep -rqs "Created:  " Documentation\n')
+        job_id = s.start_job()
+        s.to_review(job_id)
+        s.review(job_id)
+        s.job("advance", job_id, "document")
+        s.document(job_id)
+        wt = s.worktree(job_id)
+        page = wt / "Documentation" / "Subtract.md"
+        page.write_text(page.read_text().replace("Created: ", "Created:  "))
+        s.git("commit", "-am", "docs: document Subtract", cwd=wt)
+        res = s.job("advance", job_id, "approve", check=False)
+        self.assertIn("the checks fail with the documenter's commit", res.stderr)
+        n = s.job_json(job_id)["round"]
+        self.assertTrue((s.job_dir(job_id) / f"round-{n}/doc-checks.md").read_text().startswith("GATE: FAIL"))
+        self.assertEqual(s.job_json(job_id)["stage"], "document")
+        page.write_text(page.read_text().replace("Created:  ", "Created: "))
+        s.git("commit", "-am", "docs: fix Subtract documentation", cwd=wt)
+        s.job("advance", job_id, "approve")
+        self.assertTrue((s.job_dir(job_id) / f"round-{n}/doc-checks.md").read_text().startswith("GATE: PASS"))
+
+    def test_a_documentation_commit_that_keeps_failing_goes_to_a_person(self):
+        s = self.s
+        s.setup_factory(checks='! test -e Documentation/index.md\n')
+        job_id = s.start_job()
+        s.to_review(job_id)
+        s.review(job_id)
+        s.job("advance", job_id, "document")
+        s.job("advance", job_id, "needs-human", check=False)
+        self.assertEqual(s.job_json(job_id)["stage"], "document", "a passing job needs a failed docs gate first")
+        s.document(job_id)
+        s.job("advance", job_id, "approve", check=False)
+        s.job("advance", job_id, "needs-human")
+        self.assertIn("checks fail with the documentation commit", (s.job_dir(job_id) / "decision.md").read_text())
+
     def test_a_job_worktree_finds_the_checkout_that_made_it(self):
         s = self.s
         job_id = s.start_job()

@@ -72,6 +72,8 @@ Add or update only this feature's row, keep the other rows, and sort by feature 
 
 ## Commit
 
-Stage the two files explicitly and commit once as `docs: document <Feature name>`. Finish with an empty `git status --porcelain`. Never push.
+Format the two files the way the project formats Markdown, with the formatter its guidance or package scripts name, never one you add. Then run the header's Checks command: the factory runs the same checks on your commit before approval and sends it back to you if they fail. Fix any failure in your files; a failure elsewhere isn't yours to fix, so say so in your reply.
+
+Stage the two files explicitly and commit once as `docs: document <Feature name>`. Finish with an empty `git status --porcelain`. Never push. When you're resumed because the checks failed on your commit, read the `doc-checks.md` and `doc-checks.log` the message names, fix only your files, and commit the fix as `docs: fix <Feature name> documentation`.
 
 When you're done, reply with one line: the page path and its status.
