@@ -152,6 +152,20 @@ class InitTest(unittest.TestCase):
         self.assertEqual(res.returncode, 1)
         self.assertIn("MISSING   skill catalog", res.stdout)
 
+    def test_init_stops_on_installed_files_git_ignores(self):
+        (self.s.repo / ".gitignore").write_text(".ai/\n")
+        res = self.s.job("init", "--no-labels", check=False)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("IGNORED   .ai/skills/catalog.md: git ignores it", res.stdout)
+
+    def test_init_finds_the_catalog_beside_laravel_boost(self):
+        (self.s.repo / ".ai").rename(self.s.repo / ".boost-free")
+        (self.s.repo / ".skills").mkdir()
+        (self.s.repo / ".skills" / "catalog.md").write_text("# Shared skill catalog\n")
+        self.s.job("init", "--no-labels")
+        config = json.loads((self.s.repo / "factory/config.json").read_text())
+        self.assertEqual(config["skills"]["catalog"], ".skills/catalog.md")
+
     def test_commands_other_than_init_need_setup(self):
         res = self.s.job("queue", check=False)
         self.assertIn("run `/factory setup`", res.stderr)

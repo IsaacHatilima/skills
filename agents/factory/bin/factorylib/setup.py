@@ -9,6 +9,7 @@ orchestrator's half.
 import json
 import os
 import shutil
+import subprocess
 from pathlib import Path
 
 from .project import TEMPLATES, factory_dir, has_origin, repo, run
@@ -19,6 +20,8 @@ GITIGNORE_LINES = ("/factory/jobs/", "/.worktrees/")
 PRETTIER_IGNORE_LINES = ("/factory/",)
 PRETTIER_IGNORE_TOOLS = ('"prettier"', '"oxfmt"', '"vite-plus"')
 PROJECT_CATALOG = ".ai/skills/catalog.md"
+# Where the installer puts the skills in a project that uses Laravel Boost, which owns .ai/skills.
+BOOST_CATALOG = ".skills/catalog.md"
 USER_CATALOG = "~/.ai/skills/catalog.md"
 
 
@@ -35,8 +38,9 @@ def default_branch():
 
 def catalog_path():
     """The project's installed skill catalog, else the user's, else the project default."""
-    if (repo() / PROJECT_CATALOG).is_file():
-        return PROJECT_CATALOG
+    for catalog in (BOOST_CATALOG, PROJECT_CATALOG):
+        if (repo() / catalog).is_file():
+            return catalog
     if Path(os.path.expanduser(USER_CATALOG)).is_file():
         return USER_CATALOG
     return PROJECT_CATALOG
@@ -111,6 +115,22 @@ def ignore_in_formatter(report):
     report.append(f"{'updated' if missing else 'kept':<9} .prettierignore ({', '.join(PRETTIER_IGNORE_LINES)})")
 
 
+# The installer's files in a project, beside the catalog's folder.
+INSTALLED_FILES = (".claude/skills/factory/SKILL.md", ".agents/skills/factory/SKILL.md", ".claude/agents/builder.md")
+
+
+def ignored_installs(catalog):
+    """Installed skill and factory paths in the project that git ignores, so no job worktree has them."""
+    root = repo()
+    paths = [p for p in [catalog, *(root / rel for rel in INSTALLED_FILES)] if p.exists()]
+    rels = [p.relative_to(root).as_posix() for p in paths if p.is_relative_to(root)]
+    if not rels:
+        return []
+    res = subprocess.run(["git", "check-ignore", "--stdin"], cwd=root, input="\n".join(rels),
+                         capture_output=True, text=True)
+    return res.stdout.split()
+
+
 def init():
     """Set the project up. Returns (report lines, whether everything succeeded)."""
     report = []
@@ -122,4 +142,9 @@ def init():
     catalog = catalog if catalog.is_absolute() else repo() / catalog
     if not catalog.is_file():
         report.append(f"MISSING   skill catalog {catalog}: install the shared skills, or set skills.catalog")
-    return report, catalog.is_file()
+        return report, False
+    ignored = ignored_installs(catalog)
+    for path in ignored:
+        report.append(f"IGNORED   {path}: git ignores it, so job worktrees won't have it; "
+                      "commit it, or stop ignoring it")
+    return report, not ignored

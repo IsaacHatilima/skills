@@ -257,6 +257,7 @@ class InstallTest(unittest.TestCase):
     # ---- instruction files
 
     def test_instruction_files_point_at_the_skills_and_keep_their_text(self):
+        (self.project / "CLAUDE.md").write_text("# App for Claude\n")
         (self.project / "AGENTS.md").write_text("# App\n\nRun cargo test.\n")
         self.install("all", "--project", str(self.project))
         for name in ("AGENTS.md", "CLAUDE.md"):
@@ -319,6 +320,64 @@ class InstallTest(unittest.TestCase):
         self.install("all", "--project", str(self.project), "--host", "claude")
         self.assertEqual((self.project / "CLAUDE.md").read_text(), "@AGENTS.md\n")
         self.assertEqual(len(BLOCK.findall((self.project / "AGENTS.md").read_text())), 1)
+
+    def test_an_agents_md_without_a_claude_md_gets_one_that_imports_it(self):
+        (self.project / "AGENTS.md").write_text("# App\n")
+        self.install("all", "--project", str(self.project))
+        self.assertEqual((self.project / "CLAUDE.md").read_text(), "@AGENTS.md\n")
+        self.assertEqual(len(BLOCK.findall((self.project / "AGENTS.md").read_text())), 1)
+
+    def test_without_an_agents_md_claude_md_gets_the_block(self):
+        self.install("all", "--project", str(self.project), "--host", "claude")
+        self.assertEqual(len(BLOCK.findall((self.project / "CLAUDE.md").read_text())), 1)
+        self.assertFalse((self.project / "AGENTS.md").exists())
+
+    # ---- Laravel Boost and git
+
+    def boost_project(self):
+        (self.project / "composer.json").write_text('{"require-dev": {"laravel/boost": "^1.0"}}\n')
+
+    def test_a_boost_project_keeps_the_skills_out_of_boost_s_folder(self):
+        self.boost_project()
+        out = self.install("all", "--project", str(self.project)).stdout
+        self.assertFalse((self.project / ".ai").exists())
+        home = self.project / ".skills"
+        for rel in ("laravel-rust-models/SKILL.md", "quality-review/SKILL.md", "catalog.md", "quality/index.md",
+                    "factory/AGENT.md"):
+            self.assertTrue((home / rel).is_file(), rel)
+        self.assertIn("Agent skills live in `.skills/`", (self.project / "AGENTS.md").read_text())
+        self.assertIn("Read `.skills/factory/AGENT.md`", (self.project / ".claude/skills/factory/SKILL.md").read_text())
+        self.assertIn('"$CLAUDE_PROJECT_DIR"/.skills/factory/bin/gate --hook',
+                      (self.project / ".claude/agents/builder.md").read_text())
+        self.assertNotIn("Note:", out)
+
+    def test_a_boost_project_with_an_earlier_install_is_told_to_remove_it(self):
+        self.install("laravel-rust-models", "--project", str(self.project))
+        self.boost_project()
+        out = self.install("laravel-rust-models", "--project", str(self.project)).stdout
+        self.assertTrue((self.project / ".skills/laravel-rust-models/SKILL.md").is_file())
+        self.assertTrue((self.project / ".ai/skills/laravel-rust-models/SKILL.md").is_file(), "never deleted")
+        self.assertIn("An earlier install in .ai/skills/ is still there", out)
+
+    def test_a_user_install_ignores_a_composer_json_at_home(self):
+        home = self.tmp / "home"
+        home.mkdir()
+        (home / "composer.json").write_text('{"require": {"laravel/boost": "^1.0"}}\n')
+        self.install("laravel-rust-models", home=home)
+        self.assertTrue((home / ".ai/skills/laravel-rust-models/SKILL.md").is_file())
+
+    def test_git_ignored_installs_are_reported(self):
+        subprocess.run(["git", "init", "-q", str(self.project)], check=True)
+        (self.project / ".gitignore").write_text(".ai/\n.claude/\n")
+        out = self.install("all", "--project", str(self.project)).stdout
+        self.assertIn("Git ignores these installed paths", out)
+        self.assertIn("\n  .ai/skills/\n", out)
+        self.assertIn("\n  .claude/agents/builder.md", out)
+        self.assertNotIn("  .codex/", out)
+
+    def test_nothing_ignored_means_no_note(self):
+        subprocess.run(["git", "init", "-q", str(self.project)], check=True)
+        self.assertNotIn("Note:", self.install("all", "--project", str(self.project)).stdout)
 
     def test_one_host_writes_only_its_instruction_file(self):
         self.install("all", "--project", str(self.project), "--host", "codex")

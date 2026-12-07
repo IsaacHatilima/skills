@@ -20,9 +20,12 @@ knowledge skills alone.
 
 Without --project, everything goes into your home directory, for every
 project. Every skill has one copy, in <root>/.ai/skills/, with <root> your
-home directory or the project. Agents find it through a managed block in the
-instruction files: AGENTS.md and CLAUDE.md in a project, or ~/.codex/AGENTS.md
-and ~/.claude/CLAUDE.md for your account.
+home directory or the project; a project whose composer.json requires
+laravel/boost gets <root>/.skills/ instead, since Boost owns .ai/skills. Agents
+find it through a managed block in the instruction files: AGENTS.md and
+CLAUDE.md in a project, or ~/.codex/AGENTS.md and ~/.claude/CLAUDE.md for your
+account. A project with an AGENTS.md and no CLAUDE.md gets a CLAUDE.md that
+imports it (`@AGENTS.md`), and the block goes in AGENTS.md.
 
   <root>/.ai/skills/<group>-<name>/       each skill you pick, such as laravel-rust-models
   <root>/.ai/skills/quality-<name>/       each quality skill, with a Laravel skill or the factory
@@ -45,6 +48,7 @@ skill you deselect. After installing the factory, run `/factory setup`
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -65,6 +69,9 @@ FACTORY_DIRS = ("bin", "templates")
 EXECUTABLE = {"bin/job", "bin/gate", "bin/route", "templates/checks.sh"}
 NOT_ROLES = {"AGENT.md", "SKILL.md", "README.md"}
 SKILLS_HOME = ".ai/skills"
+# Laravel Boost treats .ai/skills as its own and rewrites the agents' skills from it, so a project that uses
+# Boost keeps these skills beside it instead.
+BOOST_HOME = ".skills"
 BLOCK_START, BLOCK_END = "<!-- skills:start -->", "<!-- skills:end -->"
 IGNORE_START, IGNORE_END = "# skills:start", "# skills:end"
 # A project whose formatter reads .prettierignore: it has one, or its package.json names one of these.
@@ -189,9 +196,25 @@ def listing():
         f"\nInstalled with any Laravel Rust or Laravel PHP skill or the factory (skills/quality/): {always}"
 
 
-def installed(root):
+def uses_boost(root):
+    composer = root / "composer.json"
+    if not composer.is_file():
+        return False
+    try:
+        data = json.loads(composer.read_text())
+    except ValueError:
+        return '"laravel/boost"' in composer.read_text()
+    return any("laravel/boost" in (data.get(key) or {}) for key in ("require", "require-dev"))
+
+
+def skills_home(root, user):
+    """The skills folder, relative to root: .ai/skills, or .skills in a project that uses Laravel Boost."""
+    return BOOST_HOME if not user and uses_boost(root) else SKILLS_HOME
+
+
+def installed(root, user):
     """Keys of the choices already installed under root."""
-    home = root / SKILLS_HOME
+    home = root / skills_home(root, user)
     keys = {p.parent.name for p in home.glob("*/SKILL.md")}
     return keys | ({"factory"} if (home / "factory" / "AGENT.md").exists() else set())
 
@@ -322,15 +345,15 @@ def skill_files(names, group=STACK):
 # ---- Planning and writing ------------------------------------------------------
 
 
-def skills_ref(user):
+def skills_ref(root, user):
     """How instructions name the skills folder: from the project root, or from home."""
-    return f"~/{SKILLS_HOME}" if user else SKILLS_HOME
+    return f"~/{SKILLS_HOME}" if user else skills_home(root, user)
 
 
-def factory_adapter(user):
+def factory_adapter(root, user):
     """The SKILL.md that registers the command and points at the one factory copy."""
     fields, _ = frontmatter((FACTORY / "SKILL.md").read_text(), "SKILL.md")
-    factory = f"{skills_ref(user)}/factory"
+    factory = f"{skills_ref(root, user)}/factory"
     return "\n".join([
         "---", f"name: {fields['name']}", f"description: {json.dumps(fields['description'])}",
         f"disable-model-invocation: {fields['disable-model-invocation']}", "---", "",
@@ -342,17 +365,18 @@ def factory_adapter(user):
 
 
 def plan_factory(files, root, hosts, user):
-    bundle = root / SKILLS_HOME / "factory"
+    home = skills_home(root, user)
+    bundle = root / home / "factory"
     for rel, data in factory_files():
         files[bundle / rel] = (data, rel in EXECUTABLE)
-    adapter = factory_adapter(user).encode()
+    adapter = factory_adapter(root, user).encode()
     if "claude" in hosts:
         files[root / ".claude" / "skills" / "factory" / "SKILL.md"] = (adapter, False)
     if "codex" in hosts:
         files[root / ".agents" / "skills" / "factory" / "SKILL.md"] = (adapter, False)
         files[root / ".agents" / "skills" / "factory" / "agents" / "openai.yaml"] = (
             (FACTORY / "agents" / "openai.yaml").read_bytes(), False)
-    factory_ref = ('"$HOME"' if user else '"$CLAUDE_PROJECT_DIR"') + f"/{SKILLS_HOME}/factory"
+    factory_ref = ('"$HOME"' if user else '"$CLAUDE_PROJECT_DIR"') + f"/{home}/factory"
     for fields, body in roles():
         if "claude" in hosts:
             files[root / ".claude" / "agents" / f"{fields['name']}.md"] = (
@@ -382,12 +406,13 @@ def plan(root, hosts, skills, factory, user):
         plan_factory(files, root, hosts, user)
     if not skills and not factory:
         return files
-    files[root / SKILLS_HOME / "catalog.md"] = ((SKILLS / "catalog.md").read_bytes(), False)
+    home = root / skills_home(root, user)
+    files[home / "catalog.md"] = ((SKILLS / "catalog.md").read_bytes(), False)
     chosen = [entry for group, name in skills for entry in skill_files([name], group)]
     for folder, rel, data in chosen + skill_files(quality(skills, factory), QUALITY):
-        files[root / SKILLS_HOME / folder / rel] = (data, False)
+        files[home / folder / rel] = (data, False)
     for group in group_indexes(skills, factory):
-        files[root / SKILLS_HOME / group / "index.md"] = ((SKILLS / group / "index.md").read_bytes(), False)
+        files[home / group / "index.md"] = ((SKILLS / group / "index.md").read_bytes(), False)
     return files
 
 
@@ -400,8 +425,10 @@ def instruction_files(root, hosts, user):
         return ([root / ".codex" / "AGENTS.md"] if "codex" in hosts else []) + \
                ([root / ".claude" / "CLAUDE.md"] if "claude" in hosts else [])
     claude = root / "CLAUDE.md"
-    # A CLAUDE.md that imports AGENTS.md would load the block twice.
-    imports_agents = claude.exists() and re.search(r"^@AGENTS\.md\s*$", claude.read_text(), re.M)
+    # A CLAUDE.md that imports AGENTS.md would load the block twice. One that doesn't exist yet, in a project
+    # with an AGENTS.md, will be written as that import (see plan_instructions).
+    imports_agents = re.search(r"^@AGENTS\.md\s*$", claude.read_text(), re.M) if claude.exists() \
+        else (root / "AGENTS.md").exists()
     out = []
     if "codex" in hosts or ("claude" in hosts and imports_agents):
         out.append(root / "AGENTS.md")
@@ -410,9 +437,9 @@ def instruction_files(root, hosts, user):
     return out
 
 
-def installed_skills(root, files):
+def installed_skills(root, files, user):
     """{folder: description} for every skill in the skills folder once these files are written."""
-    home = root / SKILLS_HOME
+    home = root / skills_home(root, user)
     pages = {p.parent.name: p.read_text() for p in home.glob("*/SKILL.md")}
     pages |= {p.parent.name: data.decode() for p, (data, _) in files.items()
               if p.name == "SKILL.md" and p.parent.parent == home}
@@ -425,8 +452,7 @@ def installed_skills(root, files):
     return out
 
 
-def skills_block(skills, user, factory):
-    where = skills_ref(user)
+def skills_block(skills, where, factory):
     when = lambda text: re.sub(r"^use when\s+", "", text, flags=re.I).replace("|", "/")  # noqa: E731
     rows = [f"| `{name}` | {when(description)} |" for name, description in skills.items()]
     lines = [
@@ -456,16 +482,21 @@ def merge_block(text, block, start=BLOCK_START, end=BLOCK_END):
 
 def plan_instructions(files, root, hosts, user):
     """Add each instruction file, merged, to files. Returns their paths."""
-    skills = {k: v for k, v in installed_skills(root, files).items() if k != "factory"}
-    factory = (root / SKILLS_HOME / "factory" / "AGENT.md") in files or \
-        (root / SKILLS_HOME / "factory" / "AGENT.md").exists()
+    skills = {k: v for k, v in installed_skills(root, files, user).items() if k != "factory"}
+    agent = root / skills_home(root, user) / "factory" / "AGENT.md"
+    factory = agent in files or agent.exists()
     if not skills and not factory:
         return set()
-    block = skills_block(skills, user, factory)
+    block = skills_block(skills, skills_ref(root, user), factory)
     paths = instruction_files(root, hosts, user)
     for path in paths:
         current = path.read_text() if path.exists() else ""
         files[path] = (merge_block(current, block).encode(), False)
+    claude = root / "CLAUDE.md"
+    if not user and "claude" in hosts and not claude.exists() and (root / "AGENTS.md").exists():
+        # Claude Code reads CLAUDE.md, not AGENTS.md: importing it keeps one copy of the project's guidance.
+        files[claude] = (b"@AGENTS.md\n", False)
+        paths.append(claude)
     return set(paths)
 
 
@@ -488,7 +519,7 @@ def plan_format_ignore(files, root, user):
         return set()
     # Whole folders the installer owns, then single files it adds to shared folders (.claude/agents/).
     # Formatters this targets don't format .toml, so Codex agents need no entry.
-    folders = [f"/{SKILLS_HOME}/", "/.agents/skills/factory/", "/.claude/skills/factory/"]
+    folders = [f"/{skills_home(root, user)}/", "/.agents/skills/factory/", "/.claude/skills/factory/"]
     # What this run writes, plus what an earlier run installed, so a partial reinstall keeps every entry.
     earlier = [root / f.strip("/") / "x" for f in folders if (root / f.strip("/")).is_dir()]
     earlier += [root / ".claude" / "agents" / f"{fields['name']}.md" for fields, _ in roles()
@@ -505,6 +536,28 @@ def plan_format_ignore(files, root, user):
     current = path.read_text() if path.exists() else ""
     files[path] = (merge_block(current, block, IGNORE_START, IGNORE_END).encode(), False)
     return {path}
+
+
+def notes(root, files, user):
+    """Warnings about a project install that the agents can't fully use as it stands."""
+    if user:
+        return []
+    out = []
+    if skills_home(root, user) == BOOST_HOME and (root / SKILLS_HOME / "catalog.md").exists():
+        out.append(f"This project uses Laravel Boost, so the skills now live in {BOOST_HOME}/. An earlier install "
+                   f"in {SKILLS_HOME}/ is still there, where Boost reads it as its own: remove the folders this "
+                   f"installer put there once you've checked nothing else uses them.")
+    if subprocess.run(["git", "-C", str(root), "rev-parse", "--is-inside-work-tree"],
+                      capture_output=True, text=True).returncode == 0:
+        rels = sorted(p.relative_to(root).as_posix() for p in files)
+        res = subprocess.run(["git", "-C", str(root), "check-ignore", "--stdin"], input="\n".join(rels),
+                             capture_output=True, text=True)
+        home = skills_home(root, user) + "/"
+        ignored = sorted({home if rel.startswith(home) else rel for rel in res.stdout.split()})
+        if ignored:
+            out.append("Git ignores these installed paths, so job worktrees and other clones won't have them; "
+                       "commit them, or stop ignoring them:\n  " + "\n  ".join(ignored))
+    return out
 
 
 def conflicts(files, merged=frozenset()):
@@ -569,7 +622,7 @@ def main(argv):
     if not names:
         if not interactive():
             raise InstallError("name what to install (see --list), or run in a terminal to pick from a menu")
-        names = pick(choices(), installed(root))
+        names = pick(choices(), installed(root, not args.project))
         if names is None:
             print("Cancelled; nothing installed.")
             return
@@ -586,6 +639,8 @@ def main(argv):
         raise InstallError("these files exist and differ; rerun with --force to overwrite them:\n  "
                            + "\n  ".join(clashes))
     print(summary(root, skills, factory, hosts, write(files), len(files)))
+    for note in notes(root, files, user=not args.project):
+        print(f"\nNote: {note}")
 
 
 if __name__ == "__main__":
