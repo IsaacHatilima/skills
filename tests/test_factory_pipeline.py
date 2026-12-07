@@ -5,7 +5,7 @@ import re
 import sys
 import unittest
 
-from sandbox import BIN, Sandbox
+from sandbox import BIN, ROOT, Sandbox
 
 sys.path.insert(0, str(BIN))
 
@@ -117,8 +117,10 @@ class PipelineTest(unittest.TestCase):
     def test_selection_rules_point_at_the_group_indexes(self):
         factory = BIN.parent
         selection = (factory / "references" / "skills.md").read_text()
-        for index in ("laravel-rust/index.md", "laravel-php/index.md", "quality/index.md"):
-            self.assertIn(f"`{index}`", selection)
+        indexes = sorted(p.relative_to(ROOT / "skills").as_posix() for p in (ROOT / "skills").glob("*/index.md"))
+        self.assertIn("nest/index.md", indexes)
+        for index in indexes:
+            self.assertIn(f"`{index}`", selection, "every group index the library ships has a pointer")
         self.assertNotIn("| `", selection.split("## Optional capabilities")[0])
         self.assertNotIn("quality/", (factory / "builder.md").read_text())
 

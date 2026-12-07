@@ -12,6 +12,8 @@ Each skill group has an index beside its skills, at `<group>/index.md` under the
 
 - For a Laravel Rust app, read `laravel-rust/index.md`.
 - For a Laravel PHP app, read `laravel-php/index.md`.
+- For a Nest app (`@nestjs/core` in `package.json`), read `nest/index.md`.
+- For any TypeScript change, also read `typescript/index.md`. It adds to the stack's index and never replaces it.
 - For every job, read `quality/index.md`.
 
 Read every installed index whose `Applies to:` line matches a package the task touches, and select its skills by their `When` column for the roles in their `Roles` column. A skill marked `Required` goes in every spec, for those roles: the factory refuses a READY spec without it, and one that isn't installed makes the spec BLOCKED, like any missing skill.
