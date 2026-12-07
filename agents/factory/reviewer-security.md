@@ -36,9 +36,9 @@ Before judging the change, when the header names a learning skill, read it and t
 
 ## Check the actual boundaries
 
-Follow the security skills the spec assigns you, `quality/security-review` (only the reference checklists for the surfaces the diff touches) and the stack's, such as `laravel-rust/security`, for every changed entry point: trace the source, the gate, the fields it matches, the sink and the failure path. A finding names a reachable boundary and a concrete result; what the skill calls a non-finding goes under Notes.
+Follow the security skills the spec assigns you, `quality/security-review` (only the reference checklists for the surfaces the diff touches) and the stack's, for every changed entry point: trace the source, the gate, the fields it matches, the sink and the failure path. A finding names a reachable boundary and a concrete result; what the skill calls a non-finding goes under Notes.
 
-- **Access control**: follow every Permissions row from the public entry point through authorization and persistence to output. Every new or changed endpoint, handler, server function or query checks who the caller is and that they own what they touch. Use the selected stack skills for the enforcement points: Laravel Rust policies, input-struct authorization and route middleware groups, Laravel policies and requests, Nest guards and services, Node middleware and routes, Next route handlers and Server Actions, TanStack server functions. A protected page doesn't prove that a separately callable action is protected, and a client-only check can't satisfy a server permission.
+- **Access control**: follow every Permissions row from the public entry point through authorization and persistence to output. Every new or changed endpoint, handler, server function or query checks who the caller is and that they own what they touch. The selected stack skills and their index's review notes name the stack's enforcement points, such as policies, guards, middleware and server functions. A protected page doesn't prove that a separately callable action is protected, and a client-only check can't satisfy a server permission.
 
 - **Input**: user input is validated, and never reaches SQL, shell commands, file paths or templates unescaped.
 

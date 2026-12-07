@@ -7,8 +7,8 @@ import re
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from .project import (Refused, base_ref, browser_command, checks_command, config, delivery, domain_driver,
-                      job_database, jobs_dir, repo)
+from .project import (Refused, base_ref, browser_command, checks_command, config, delivery,
+                      job_database, jobs_dir, repo, tools)
 
 DELIVERY_NOTE = {
     "github": "github (push the branch and open a draft PR)",
@@ -179,9 +179,11 @@ def prompt_header(job, role=None):
         f"Skill catalog: {skills['catalog']}.",
         f"Skill selection: {skills['selection']}.",
         f"Skill roots: {', '.join(skills['roots']) or 'none'}.",
-        f"Domain-driver command: {domain_driver()}.",
-        f"Browser command: {browser_command()}.",
     ]
+    commands = tools()
+    if commands:
+        parts.append("Tools: " + "; ".join(f"{name} = {cmd}" for name, cmd in sorted(commands.items())) + ".")
+    parts.append(f"Browser command: {browser_command()}.")
     database = job_database(job)
     if database:
         parts.append(f"Job database: {database}.")

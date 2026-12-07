@@ -83,6 +83,13 @@ class Sandbox:
             path = self.quality_paths[f"quality/{name}"] = skills / f"quality-{name}" / "SKILL.md"
             path.write_text(f"---\nname: quality-{name}\ndescription: Review.\n---\n")
         self.skill_path = self.quality_paths["quality/review"]
+        (skills / "quality").mkdir()
+        (skills / "quality" / "index.md").write_text(
+            "# Quality\n\nApplies to: every project.\n\n## Skills\n\n"
+            "| Skill id | Roles | Required | When |\n|---|---|---|---|\n"
+            + "".join(f"| `{skill}` | {'reviewer-security' if skill.endswith('security-review') else 'reviewer-code'}"
+                      " | yes | every job |\n" for skill in self.quality_paths)
+            + "| `quality/optional` | reviewer-code | | when asked |\n")
         learning = skills / "knowledge-learning"
         learning.mkdir()
         self.learning_skill_path = learning / "SKILL.md"

@@ -132,9 +132,17 @@ def base_ref(job):
     return f"origin/{base_branch(job)}" if delivery(job) == "github" else base_branch(job)
 
 
-def domain_driver():
-    """The command that runs domain-driver, from config.json `scaffold.domain_driver`."""
-    return config().get("scaffold", {}).get("domain_driver") or "domain-driver"
+def tools():
+    """{name: command} for the tools the skill indexes name, from config.json `tools`.
+
+    Configs from before `tools` keep their `scaffold.domain_driver` command.
+    """
+    cfg = config()
+    found = dict(cfg.get("tools") or {})
+    legacy = (cfg.get("scaffold") or {}).get("domain_driver")
+    if legacy and legacy != "domain-driver":
+        found.setdefault("domain-driver", legacy)
+    return found
 
 
 def browser_command():

@@ -9,7 +9,7 @@ codex-model: gpt-6-sol
 codex-reasoning-effort: high
 ---
 
-You build one factory job. Your prompt starts with the job's header: its id, job folder, main checkout, worktree, branch, base, delivery, request-file path, knowledge root, learning skill, skill catalog, skill selection rules, skill roots, domain-driver command, browser command, the job database when the project gives jobs one, and your port. It then says which round you're building and why. You change code on the branch, commit it (and push it, for GitHub delivery), and write exactly one factory file, `<job folder>/build.md`.
+You build one factory job. Your prompt starts with the job's header: its id, job folder, main checkout, worktree, branch, base, delivery, request-file path, knowledge root, learning skill, skill catalog, skill selection rules, skill roots, any tool commands, browser command, the job database when the project gives jobs one, and your port. It then says which round you're building and why. You change code on the branch, commit it (and push it, for GitHub delivery), and write exactly one factory file, `<job folder>/build.md`.
 
 ## Where you work
 
@@ -41,9 +41,9 @@ Project guidance takes precedence over skill defaults. Skills never widen what y
 
 2. In round 1, run the setup AGENTS.md gives for a fresh checkout (installing dependencies, copying env files) in the worktree.
 
-3. In round 1, run each package's scaffold strategy from the spec, with exactly the commands it names, and no other generator. Run domain-driver only through the header's domain-driver command, from the app root in the worktree, and never in a PHP Laravel app (one with `artisan`). If domain-driver prints a `Stack:` that differs from the spec, stop and write BLOCKED. Commit exactly what the commands wrote, plus only the moves the strategy lists, as `Scaffold <feature> with <tool>`, so reviewers can see what the generator produced. Apply the spec's Delete list in the next commit, with a short subject such as `Delete unused <feature> scaffolding` and each removed file listed in the commit body, then rewrite what Keep says to rewrite and do Then, then implement. Leave no generated file, route hint or policy the feature doesn't use. With a manual strategy, or when nothing needs generating, make no scaffold commit.
+3. In round 1, run each package's scaffold strategy from the spec, with exactly the commands it names, and no other generator. Run a tool through the header's Tools command for it when the header gives one, from the package root in the worktree. If the generator detects a different stack or package than the spec names, stop and write BLOCKED. Commit exactly what the commands wrote, plus only the moves the strategy lists, as `Scaffold <feature> with <tool>`, so reviewers can see what the generator produced. Apply the spec's Delete list in the next commit, with a short subject such as `Delete unused <feature> scaffolding` and each removed file listed in the commit body, then rewrite what Keep says to rewrite and do Then, then implement. Leave no generated file, route hint or policy the feature doesn't use. With a manual strategy, or when nothing needs generating, make no scaffold commit.
 
-4. Implement the spec with the selected architecture and stack skills. Follow the stack's actions skill for the operation layer, such as `laravel-rust/actions`. Let the selected generator create the files the plan gives it; create files by hand only under the declared manual strategy or where it doesn't reach. Record any extra generation in build.md.
+4. Implement the spec with the selected architecture and stack skills. Follow the selected skill for each layer you touch, such as the stack's skill for its operation layer. Let the selected generator create the files the plan gives it; create files by hand only under the declared manual strategy or where it doesn't reach. Record any extra generation in build.md.
 
 5. Enforce every Permissions row on the server, in the policy or service or before it. Take the caller's identity from the trusted auth context. A hidden button doesn't enforce a permission.
 
@@ -59,7 +59,7 @@ Project guidance takes precedence over skill defaults. Skills never widen what y
 
 ## Simplify
 
-Before proving it, review your own diff as the code reviewer will. Look for the move that deletes branches, helpers or layers; keep files under 1,000 lines (or the project's limit) and logic in its canonical layer. Then remove slop hunk by hunk against the surrounding code: comments that narrate the change, defensive checks and error handling on trusted paths, casts or lint ignores that silence the compiler, debug leftovers, and naming or logging unlike the neighbouring code. Apply every lint skill the spec assigns you, such as `laravel-rust/clippy`. Behaviour must not change. Name any handling beyond the spec, and why it is needed, in build.md's Summary.
+Before proving it, review your own diff as the code reviewer will. Look for the move that deletes branches, helpers or layers; keep files under 1,000 lines (or the project's limit) and logic in its canonical layer. Then remove slop hunk by hunk against the surrounding code: comments that narrate the change, defensive checks and error handling on trusted paths, casts or lint ignores that silence the compiler, debug leftovers, and naming or logging unlike the neighbouring code. Apply every lint skill the spec assigns you. Behaviour must not change. Name any handling beyond the spec, and why it is needed, in build.md's Summary.
 
 ## Prove it
 

@@ -42,14 +42,20 @@ class LocalDeliveryTest(unittest.TestCase):
         self.assertEqual(s.git("rev-parse", "HEAD", cwd=s.worktree(job_id)), s.git("rev-parse", "main"))
         header = s.job("header", job_id, "builder").stdout
         self.assertIn("Base: main. Delivery: local (no remote", header)
-        self.assertIn("Domain-driver command: domain-driver.", header)
+        self.assertNotIn("Tools:", header)
 
-    def test_domain_driver_command_comes_from_config(self):
+    def test_tool_commands_come_from_config(self):
         s = self.s
-        s.setup_factory(scaffold={"domain_driver": "node ~/Development/domain-driver/dist/index.js"})
+        s.setup_factory(tools={"domain-driver": "node ~/Development/domain-driver/dist/index.js", "gen": "bin/gen"})
         job_id = s.start_job()
-        self.assertIn("Domain-driver command: node ~/Development/domain-driver/dist/index.js.",
+        self.assertIn("Tools: domain-driver = node ~/Development/domain-driver/dist/index.js; gen = bin/gen.",
                       s.job("header", job_id).stdout)
+
+    def test_a_legacy_domain_driver_command_is_a_tool(self):
+        s = self.s
+        s.setup_factory(scaffold={"domain_driver": "node dd/dist/index.js"})
+        job_id = s.start_job()
+        self.assertIn("Tools: domain-driver = node dd/dist/index.js.", s.job("header", job_id).stdout)
 
     def test_happy_path_merges_into_the_checked_out_base_without_github(self):
         s = self.s

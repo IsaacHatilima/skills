@@ -32,11 +32,11 @@ Before judging the change, when the header names a learning skill, read it and t
 
 ## Is there a user-facing change?
 
-Decide from the changed surfaces and flows, not the stack's name: Node, Nest and Laravel can render pages. If nothing a user sees or does changes, write PASS with `No user-facing change.` under Findings and stop.
+Decide from the changed surfaces and flows, not the stack's name: a server framework can render pages too. If nothing a user sees or does changes, write PASS with `No user-facing change.` under Findings and stop.
 
 ## Use it
 
-If the change shows up on a page, use it like a visitor would. Start the app only with build.md's `## Run` commands, in the worktree and in the background, on your own port (and your port plus 5 for any API). Never start it any other way, such as a bare `cargo run` or the project's dev command with its default `.env`: those use the shared development database. With no Run section, judge from the source and tests, and say so as a finding against build.md. Poll the app with `curl` for up to two minutes before opening a page, since `next dev`, Vite and a first `cargo run` compile on the first request.
+If the change shows up on a page, use it like a visitor would. Start the app only with build.md's `## Run` commands, in the worktree and in the background, on your own port (and your port plus 5 for any API). Never start it any other way, such as the app's bare run command or the project's dev command with its default `.env`: those use the shared development database. With no Run section, judge from the source and tests, and say so as a finding against build.md. Poll the app with `curl` for up to two minutes before opening a page, since many dev servers compile on the first request.
 
 Use the browser workflow AGENTS.md prescribes, otherwise the header's browser command (written `<browser>` here; run `<browser> skills get core` first). Don't use other browser or preview tools: other jobs share their tabs, and their snapshots cost far more tokens. Pass the header's browser session as `--session <session>` on every call, whatever workflow you use: browser sessions are shared by every project on this machine, and another project's job can have the same id. Close it with `<browser> --session <session> close` before you finish, even when a check fails.
 
@@ -44,7 +44,7 @@ When AGENTS.md has a **Local proxy** section and the change has a form submit or
 
 Never sign in, submit forms, write data or run SQL against a real or shared service, including the project's development database. The only disposable environment is what build.md's Run section starts: the job's own database or a fixture. Run it as written, on your ports, and never rewrite it; a Run command that only works on the builder's ports is a finding against build.md. With it, sign in and submit forms there whenever a criterion needs it, for each role in Permissions, with test data only your review uses (such as emails containing `-ux`), since other reviewers share the job database, and name it in Notes. Without it, judge protected pages and form results from the source and tests.
 
-Use only servers you started. If yours doesn't answer within two minutes, record the error in Notes and judge from the source; never fall back to a server already listening on another port, which another agent started. The one exception is a framework that refuses a second dev server in the same worktree, as `next dev` does: then use the one it names, without stopping it, and say so in Notes. Before you write the verdict, stop every server you started, by the PID listening on your ports (`lsof -tiTCP:<port> -sTCP:LISTEN`), never by process name. The factory stops any left in the worktree when the round ends.
+Use only servers you started. If yours doesn't answer within two minutes, record the error in Notes and judge from the source; never fall back to a server already listening on another port, which another agent started. The one exception is a framework that refuses a second dev server in the same worktree: then use the one it names, without stopping it, and say so in Notes. Before you write the verdict, stop every server you started, by the PID listening on your ports (`lsof -tiTCP:<port> -sTCP:LISTEN`), never by process name. The factory stops any left in the worktree when the round ends.
 
 ## What to look for
 

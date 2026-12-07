@@ -8,7 +8,6 @@ import unittest
 from sandbox import BIN, Sandbox
 
 sys.path.insert(0, str(BIN))
-from factorylib.spec import QUALITY_SKILLS  # noqa: E402
 
 
 class PipelineTest(unittest.TestCase):
@@ -100,17 +99,27 @@ class PipelineTest(unittest.TestCase):
         s.job("advance", job_id, "spec")
         s.spec(job_id, omit=("quality/deslop", "quality/security-review"))
         self.refused("advance", job_id, "build", contains=(
-            "must assign every quality skill: missing quality/deslop for reviewer-code, "
+            "must assign every skill quality/index.md marks Required: missing quality/deslop for reviewer-code, "
             "quality/security-review for reviewer-security"))
         s.spec(job_id)
         s.job("advance", job_id, "build")
 
-    def test_quality_skills_are_named_in_the_selection_rules_and_roles(self):
+    def test_without_a_quality_index_no_skill_is_required(self):
+        s = self.s
+        (s.repo / ".ai" / "skills" / "quality" / "index.md").unlink()
+        job_id = s.create()
+        s.intake(job_id)
+        s.route(job_id)
+        s.job("advance", job_id, "spec")
+        s.spec(job_id, omit=tuple(skill for skill in s.quality_paths if skill != "quality/review"))
+        s.job("advance", job_id, "build")
+
+    def test_selection_rules_point_at_the_group_indexes(self):
         factory = BIN.parent
         selection = (factory / "references" / "skills.md").read_text()
-        for skill, role in QUALITY_SKILLS.items():
-            self.assertIn(f"| `{skill}` | {role} |", selection)
-            self.assertIn(f"`{skill}`", (factory / f"{role}.md").read_text(), role)
+        for index in ("laravel-rust/index.md", "laravel-php/index.md", "quality/index.md"):
+            self.assertIn(f"`{index}`", selection)
+        self.assertNotIn("| `", selection.split("## Optional capabilities")[0])
         self.assertNotIn("quality/", (factory / "builder.md").read_text())
 
     def test_blocked_spec_goes_to_a_person(self):

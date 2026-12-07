@@ -12,14 +12,8 @@ from .jobfiles import job_dir, text_section
 from .project import Refused, require
 
 SPEC_SECTIONS = ("Summary", "Project", "Skills", "Acceptance criteria", "Documentation")
-# Install with every stack and are every job's review standard, so a READY spec must assign each one.
-QUALITY_SKILLS = {
-    "quality/review": "reviewer-code",
-    "quality/thermo-nuclear-review": "reviewer-code",
-    "quality/deslop": "reviewer-code",
-    "quality/simplicity": "reviewer-code",
-    "quality/security-review": "reviewer-security",
-}
+# Every job's index: the skills it marks Required go in every READY spec, for the roles it names.
+REQUIRED_INDEX = "quality/index.md"
 DOC_STATUSES = ("Shipped", "Not shipped")
 
 
@@ -52,6 +46,31 @@ def skill_rows(text):
         path = cells[col].strip("` ") if col < len(cells) else ""
         roles = cells[roles_col] if roles_col is not None and roles_col < len(cells) else ""
         out.append((cells[0].strip("` "), path, roles))
+    return out
+
+
+def required_skills(job):
+    """[(skill id, roles)] for each row the installed quality index marks Required, in its order.
+
+    The index sits beside the job's catalog; without one, nothing is required.
+    """
+    index = Path(job["skills"]["catalog"]).parent / REQUIRED_INDEX
+    if not index.is_file():
+        return []
+    head, out = None, []
+    for line in index.read_text().splitlines():
+        if not line.strip().startswith("|") or re.fullmatch(r"\|[\s:|-]+\|", line.strip()):
+            continue
+        cells = _cells(line)
+        names = [c.lower() for c in cells]
+        if {"skill id", "roles", "required"} <= set(names):
+            head = names
+            continue
+        if head is None or len(cells) < len(head):
+            continue
+        row = dict(zip(head, cells))
+        if row["required"].strip("` ").lower() == "yes":
+            out.append((row["skill id"].strip("` "), re.findall(r"[a-z][a-z-]+", row["roles"])))
     return out
 
 
@@ -91,10 +110,10 @@ def check_spec(job, want):
     assigned = {}
     for skill, _, roles in skill_rows(text):
         assigned.setdefault(skill, set()).update(re.findall(r"[a-z][a-z-]+", roles))
-    unassigned = [f"{skill} for {role}" for skill, role in QUALITY_SKILLS.items()
+    unassigned = [f"{skill} for {role}" for skill, roles in required_skills(job) for role in roles
                   if role not in assigned.get(skill, set())]
-    require(not unassigned, "spec.md's Skills table must assign every quality skill: missing "
-            + ", ".join(unassigned) + ". If one isn't installed, the spec is BLOCKED.")
+    require(not unassigned, f"spec.md's Skills table must assign every skill {REQUIRED_INDEX} marks Required: "
+            "missing " + ", ".join(unassigned) + ". If one isn't installed, the spec is BLOCKED.")
     missing = missing_skills(text)
     require(not missing, f"spec.md selects skills that can't be read: {'; '.join(missing)}")
 

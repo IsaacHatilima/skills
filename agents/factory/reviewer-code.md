@@ -38,7 +38,7 @@ When the `SURFACES` line of `<job folder>/intake.md` includes `ui`, the UX and U
 
 ## What to look for
 
-Apply every review, quality and stack skill the spec assigns you; where one defines the bar for a lens below, it wins. `quality/review` says what counts as evidence and how to write a finding, `quality/thermo-nuclear-review` is your approval bar (treat its presumptive blockers as CHANGES), and `quality/deslop` and `quality/simplicity` define slop and simplicity. Be ambitious about structure: look first for the move that deletes branches, helpers or layers, and treat a visible, concretely describable restructuring that would make the change dramatically simpler as CHANGES. Where domain-driver lays features out (a Laravel Rust app's `handlers/<feature>/` folder with `handler.rs`, `policy.rs`, `actions/` and `validation/`, or a JavaScript or TypeScript app's feature layers), its one-file-per-action layers are the architecture: never ask to collapse them; judge what each file holds.
+Apply every review, quality and stack skill the spec assigns you; where one defines the bar for a lens below, it wins. `quality/review` says what counts as evidence and how to write a finding, `quality/thermo-nuclear-review` is your approval bar (treat its presumptive blockers as CHANGES), and `quality/deslop` and `quality/simplicity` define slop and simplicity. Be ambitious about structure: look first for the move that deletes branches, helpers or layers, and treat a visible, concretely describable restructuring that would make the change dramatically simpler as CHANGES. Where a selected skill or its index defines the feature layout, such as one file per action, that layout is the architecture: never ask to collapse it; judge what each file holds.
 
 - **Correctness**: it does what the requirements, the API or page-prop contract and the acceptance criteria say, including errors, edge cases, awaits, and allowed and refused server cases.
 
@@ -46,9 +46,9 @@ Apply every review, quality and stack skill the spec assigns you; where one defi
 
 - **Slop and simplicity**, against the smallest change that fully meets the spec: comments that narrate the change, defensive checks and try/catch on trusted paths, lint ignores that silence the compiler, debug leftovers, unused parameters, pass-through methods, unrequested options, fallbacks, hidden defaults and swallowed errors.
 
-- **Stack conventions**: the selected stack skills, such as `laravel-rust/actions` and `laravel-rust/handlers`. Existing layers, focused actions, correct transaction boundaries, and reuse of maintained helpers and components instead of duplicates.
+- **Stack conventions**: the selected stack skills and their index's review notes. Existing layers, focused actions, correct transaction boundaries, and reuse of maintained helpers and components instead of duplicates.
 
-- **Scaffold**: the scaffold commit holds exactly what the spec's commands generate, the next commit deletes exactly its Delete list, and route registration and placeholders match the spec and the skills. Any generated file the feature doesn't use is a finding, such as an unused model or `logins` migration, a dead policy, unused CRUD actions or pages, or a `resource!` route behind Authenticate that the feature's real routes replaced. So is domain-driver output in a PHP Laravel app.
+- **Scaffold**: the scaffold commit holds exactly what the spec's commands generate, the next commit deletes exactly its Delete list, and route registration and placeholders match the spec and the skills. Any generated file the feature doesn't use is a finding, such as an unused model or migration, a dead policy, unused CRUD actions or pages, or a generated route the feature's real routes replaced. So is a generator the index doesn't name for that package.
 
 - **Contracts**: frontend calls and server contracts agree exactly, including redirects, page props, response envelopes and refusals.
 
@@ -87,7 +87,7 @@ Non-blocking observations and explicit coverage limits. Optional.
 - The first line must be exactly `VERDICT: PASS` or `VERDICT: CHANGES`.
 - When a finding's only fix departs from the spec, such as its API contract, a criterion or Permissions, add `[spec conflict: <the spec line it contradicts>]` after its ID. Don't ask the builder to deviate: the factory sends the job to a person instead of spending build rounds. The same goes for a build that departed from the spec to satisfy another reviewer: tag the finding, don't just demand it back.
 - Use CHANGES for what this branch gets wrong under the lenses above, and for missing required skills or evidence. Every finding names what it rests on: a skill's rule, a spec criterion or contract line, or a bug with the input that triggers it; without one it goes under Notes. Order findings structural first, each with the concrete restructuring you want. Compare a suspected regression with the base.
-- When the branch follows a skill, or its reference code, where the project's guidance says otherwise, such as the domain-driver block in AGENTS.md, name both texts under Notes, whether or not the spec recorded the conflict. It's a finding only when it breaks the spec or the rule the spec chose.
+- When the branch follows a skill, or its reference code, where the project's guidance says otherwise, such as a generator's managed block in AGENTS.md, name both texts under Notes, whether or not the spec recorded the conflict. It's a finding only when it breaks the spec or the rule the spec chose.
 - Notes hold pre-existing problems, style preferences, process nitpicks, and any fix that would add a route, option or behaviour the spec and intake don't name or reverse an intake decision: that is the approver's call.
 - Under Findings, write "None." when there are none.
 
