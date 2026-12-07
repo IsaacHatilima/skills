@@ -20,6 +20,7 @@ def load_installer():
 
 GROUPS = ("laravel-rust", "laravel-php", "planning", "knowledge", "quality")
 OFFERED = ("laravel-rust", "laravel-php", "planning", "knowledge")
+INDEXED = ("laravel-rust", "laravel-php", "quality")
 
 
 def skill_dirs(groups=GROUPS):
@@ -72,6 +73,28 @@ class LibraryTest(unittest.TestCase):
     def test_no_active_skill_points_into_the_archive(self):
         for skill in skill_dirs():
             self.assertNotIn("archive/", (skill / "SKILL.md").read_text(), f"{skill.parent.name}/{skill.name}")
+
+    def test_each_indexed_group_has_an_index_listing_every_skill_once(self):
+        roles = {"spec-writer", "builder", "reviewer-code", "reviewer-security", "reviewer-ux", "reviewer-ui", "approver"}
+        catalog = (SKILLS / "catalog.md").read_text()
+        for group in INDEXED:
+            text = (SKILLS / group / "index.md").read_text()
+            self.assertIn(f"| `{group}/index.md` |", catalog, group)
+            self.assertRegex(text, r"(?m)^Applies to: ", group)
+            self.assertIn("\n## Skills\n\n| Skill id | Roles | Required | When |\n", text, group)
+            rows = re.findall(rf"(?m)^\| `{group}/([a-z-]+)` \| ([^|]+) \| ([^|]*) \| [^|]+ \|$", text)
+            self.assertEqual(sorted(name for name, _, _ in rows), sorted(p.name for p in skill_dirs([group])), group)
+            for name, assigned, required in rows:
+                self.assertLessEqual({r.strip() for r in assigned.split(",")}, roles, f"{group}/{name}")
+                self.assertIn(required.strip(), ("", "yes"), f"{group}/{name}")
+            if group != "quality":
+                for section in ("## Project skills", "## Scaffolding", "## Factory setup"):
+                    self.assertIn(f"\n{section}\n", text, f"{group}: {section}")
+
+    def test_every_quality_skill_is_required(self):
+        text = (SKILLS / "quality" / "index.md").read_text()
+        required = re.findall(r"(?m)^\| `quality/([a-z-]+)` \| [^|]+ \| yes \|", text)
+        self.assertEqual(sorted(required), sorted(p.name for p in skill_dirs(["quality"])))
 
     def test_the_factory_s_skill_names_are_offered(self):
         keys = {key for key, _ in load_installer().choices()}

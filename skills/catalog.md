@@ -8,12 +8,22 @@ Canonical paths below are relative to the library root containing this `catalog.
 
 Resolve a selected skill in this order:
 
-1. The project's `.ai/skills/<group>-<name>/SKILL.md`, in the target worktree or, when the worktree doesn't carry it, the main checkout.
+1. The project's `.ai/skills/<group>-<name>/SKILL.md` (`.skills/` in a project that uses Laravel Boost, which manages `.ai/`), in the target worktree or, when the worktree doesn't carry it, the main checkout.
 2. Supplied library roots in their stated order, such as `~/.ai/skills/`: the prefixed folder in a flat root, or the canonical path in a library checkout.
 
 Read the actual file and record its absolute path. Conflicting copies at the same priority require an explicit selection. Library roots outside the target worktree are read-only inputs. Do not infer another checkout's location or load every skill. A skill that names another by its bare name means the one in its own group: "see `models`" in a Laravel Rust skill means `laravel-rust/models` and in a Laravel PHP skill `laravel-php/models`, and "see `review`" in a quality skill means `quality/review`.
 
 Report a missing required skill through the invoking workflow's blocked/reporting contract, naming the skill and canonical path. Project guidance takes precedence over defaults; skill selection does not expand write ownership or authorize external effects.
+
+## Group indexes
+
+Each group below with an index has an `index.md` beside its skills: which roles read each skill and when, the project's own skills it pairs with, how its stack scaffolds, its setup recipes, and review notes. It sits at `<group>/index.md` under the library root, both here and installed (`.ai/skills/laravel-rust/index.md`, or `.skills/laravel-php/index.md` beside Laravel Boost), and is resolved like a skill. A stack index's `Applies to:` line says which projects it's for.
+
+| Group | Index |
+|---|---|
+| Laravel Rust | `laravel-rust/index.md` |
+| Laravel PHP | `laravel-php/index.md` |
+| Quality | `quality/index.md` |
 
 ## Skill ids
 
