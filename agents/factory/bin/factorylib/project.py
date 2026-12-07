@@ -34,15 +34,21 @@ def require(cond, msg):
 
 @functools.cache
 def repo():
-    """The main checkout. FACTORY_REPO overrides it, for tests."""
+    """The main checkout: the checkout you run in, or, inside a job's worktree, the one that made it.
+
+    The checkout may itself be a linked worktree or a submodule, so this never assumes
+    the main checkout sits beside the git directory. FACTORY_REPO overrides it, for tests.
+    """
     override = os.environ.get("FACTORY_REPO")
     if override:
         return Path(override).resolve()
-    res = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                         capture_output=True, text=True)
+    res = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True)
     if res.returncode != 0:
         raise Refused("run this inside the project's git repository")
-    return Path(res.stdout.strip()).parent
+    top = Path(res.stdout.strip()).resolve()
+    if top.parent.name == ".worktrees" and (top.parent.parent / "factory").is_dir():
+        return top.parent.parent
+    return top
 
 
 def run(cmd, cwd=None, check=True, env=None):

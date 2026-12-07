@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from sandbox import Sandbox
+from sandbox import BIN, Sandbox
 
 
 class LocalDeliveryTest(unittest.TestCase):
@@ -43,6 +43,20 @@ class LocalDeliveryTest(unittest.TestCase):
         header = s.job("header", job_id, "builder").stdout
         self.assertIn("Base: main. Delivery: local (no remote", header)
         self.assertNotIn("Tools:", header)
+
+    def test_a_job_worktree_finds_the_checkout_that_made_it(self):
+        s = self.s
+        job_id = s.start_job()
+        header = s.run(str(BIN / "job"), "header", job_id, cwd=s.worktree(job_id)).stdout
+        self.assertIn(f"Main checkout: {s.repo.resolve()}.", header)
+
+    def test_a_linked_worktree_runs_its_own_factory(self):
+        s = self.s
+        other = (s.tmp / "linked").resolve()
+        s.git("worktree", "add", "-b", "linked", str(other))
+        out = s.run(str(BIN / "job"), "init", "--no-labels", cwd=other, check=False).stdout  # no catalog there
+        self.assertIn("wrote     factory/config.json", out)
+        self.assertTrue((other / "factory" / "config.json").is_file())
 
     def test_tool_commands_come_from_config(self):
         s = self.s
