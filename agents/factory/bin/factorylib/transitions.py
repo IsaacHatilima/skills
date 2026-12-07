@@ -19,7 +19,8 @@ from . import github, learning
 from .cost import usage
 from .jobfiles import all_jobs, first_line, header, job_dir, job_ports, now, reviewers, round_dir, section
 from .project import (
-    base_branch, base_ref, config, delivery, job_database, repo, require, resolve_delivery, run)
+    Refused, base_branch, base_ref, config, delivery, job_database, repo, require, resolve_delivery, run,
+    skill_paths)
 from .spec import check_skills, check_spec, doc_page, doc_status
 
 TRANSITIONS = {
@@ -432,11 +433,53 @@ def locally_merged(job):
     return run(["git", "merge-base", "--is-ancestor", tip, base_branch(job)], check=False).returncode == 0
 
 
-def to_rejected_from_waiting(job, old):
-    d = job_dir(job["id"])
-    require((d / "rejection.md").exists(), "use `job reject` to reject a waiting job")
-    if job["pr"]:
-        github.gh("pr", "close", str(job["pr"]))
+def refresh_skills(job):
+    """Point an unfinished job at the current install's skill paths. Returns whether they changed.
+
+    A job records them when it is created; reinstalling the skills elsewhere, such as beside
+    Laravel Boost, would otherwise leave it reading the old catalog. With no catalog installed
+    now, the job keeps its record.
+    """
+    if job["stage"] in TERMINAL:
+        return False
+    try:
+        current = skill_paths()
+    except Refused:
+        return False
+    changed = current != job.get("skills")
+    job["skills"] = current
+    return changed
+
+
+def own_commits(job):
+    """How many commits the job's branch has that its fork point doesn't."""
+    tip = run(["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{job['branch']}"], check=False).stdout.strip()
+    if not tip or not job.get("fork"):
+        return 0
+    return int(run(["git", "rev-list", "--count", f"{job['fork']}..{tip}"]).stdout.strip() or 0)
+
+
+def check_rejectable(job, force=False):
+    """An unfinished job can be rejected; uncommitted work in its worktree needs --force to discard."""
+    require(job["stage"] not in TERMINAL, f"{job['id']} is already {job['stage']}")
+    if Path(job["worktree"]).exists() and not force:
+        dirty = git(job, "status", "--porcelain", check=False).stdout.strip()
+        require(not dirty, f"{job['worktree']} has uncommitted changes: commit them, or pass --force to "
+                           "discard them")
+
+
+def to_rejected_by_operator(job, old):
+    """`job reject`: retire the job from any unfinished stage. A branch with commits is kept."""
+    keep = own_commits(job)
+    job["kept_branch"] = job["branch"] if keep else None
+    if delivery(job) != "github":
+        return
+    # Before the gate the job hasn't recorded the builder's draft PR yet.
+    prs = [job["pr"]] if job["pr"] else [pr["number"] for pr in github.gh_json(
+        "pr", "list", "--head", job["branch"], "--state", "open", "--json", "number")]
+    for number in prs:
+        github.gh("pr", "close", str(number))
+    if not keep:
         run(["git", "push", "origin", "--delete", job["branch"]], check=False)
 
 
@@ -494,12 +537,17 @@ def drop_database(job):
 
 def advance(job, stage):
     old = job["stage"]
-    legal = stage in TRANSITIONS.get(old, set()) or (stage == "merged" and old not in TERMINAL)
+    # `job reject` writes rejection.md first; only it retires a job from any unfinished stage.
+    by_operator = stage == "rejected" and old not in TERMINAL and (job_dir(job["id"]) / "rejection.md").exists()
+    legal = by_operator or stage in TRANSITIONS.get(old, set()) or (stage == "merged" and old not in TERMINAL)
     require(legal, f"{job['id']}: {old} → {stage} is not a legal transition")
+    require(not (stage == "rejected" and old in WAITING | {"queued"}) or by_operator,
+            "use `job reject` to reject a waiting or queued job")
+    refresh_skills(job)
     if stage == "merged":
         to_merged(job, old)
-    elif stage == "rejected" and old in WAITING | {"queued"}:
-        to_rejected_from_waiting(job, old)
+    elif by_operator:
+        to_rejected_by_operator(job, old)
     else:
         LEAVE[old](job, stage)
     if stage == "needs-human":
@@ -510,7 +558,8 @@ def advance(job, stage):
         drop_database(job)
     if stage in TERMINAL and Path(job["worktree"]).exists():
         run(["git", "worktree", "remove", "--force", job["worktree"]])
-        run(["git", "branch", "-D", job["branch"]], check=False)
+        if not job.get("kept_branch"):
+            run(["git", "branch", "-D", job["branch"]], check=False)
     job["stage"] = stage
     job["ended"] = now() if stage in TERMINAL | WAITING else None
     return job

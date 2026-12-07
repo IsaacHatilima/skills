@@ -17,7 +17,9 @@ Usage:
   job merge <job>                APPROVE → sync with the base branch, gate, merge the PR (or, locally, the branch)
   job answer <job>               needs-info → intake, with the operator's answer on stdin
   job feedback <job>             needs-human → build (or spec, if blocked there), with your feedback (stdin) as feedback-<k>.md
-  job reject <job>               queued or waiting → rejected, with your reason (stdin) as rejection.md
+  job reject <job> [--force]     any unfinished stage → rejected, with your reason (stdin) as rejection.md;
+                                stop the job's agent first. Removes the worktree, refusing uncommitted
+                                changes without --force, and keeps a branch with commits of its own
   job agents <job> <json>        record the routed reviewers (called by bin/route)
   job sync <job>                 refresh reviews, gate and cost from the job's files
   job summary [<job>...]         table of jobs: source, stage, PR, docs, cost, time
@@ -52,10 +54,11 @@ from factorylib.cost import cost_label, short_tokens  # noqa: E402
 from factorylib.jobfiles import (  # noqa: E402
     all_jobs, dispatch_lock, job_dir, now, prompt_header, resolve, save)
 from factorylib.project import (  # noqa: E402
-    SELECTION, Refused, base_branch, config, delivery, die, expand, jobs_dir, repo, require, run)
+    Refused, base_branch, config, delivery, die, jobs_dir, repo, require, run, skill_paths)
 from factorylib.setup import init  # noqa: E402
 from factorylib.transitions import (  # noqa: E402
-    TERMINAL, WAITING, advance, escalate, git, head, locally_merged, require_slot, running, sync)
+    TERMINAL, WAITING, advance, check_rejectable, escalate, git, head, locally_merged, refresh_skills,
+    require_slot, running, sync)
 
 BIN = Path(__file__).resolve().parent
 
@@ -69,18 +72,6 @@ def slugify(title, task_key=None):
         return "-".join(key_parts + words[:4])
     words = words[:4]
     return "-".join(words) or "request"
-
-
-def resolve_skills():
-    """The skill catalog, the factory's selection rules, and the library roots, as absolute paths."""
-    skills = config().get("skills", {})
-    catalog = expand(skills.get("catalog", ".ai/skills/catalog.md"))
-    require(catalog.is_file(), f"the skill catalog {catalog} doesn't exist: install the shared skills "
-                               "or set skills.catalog in factory/config.json")
-    require(SELECTION.is_file(), f"the factory's skill selection {SELECTION} is missing: reinstall the factory")
-    roots = [catalog.parent] + [expand(r) for r in skills.get("roots", [])]
-    unique = list(dict.fromkeys(str(r) for r in roots if r.is_dir()))
-    return {"catalog": str(catalog), "selection": str(SELECTION), "roots": unique}
 
 
 def cmd_create(args):
@@ -112,7 +103,7 @@ def cmd_create(args):
     require(any(run(["git", "rev-parse", "--verify", "--quiet", ref], check=False).returncode == 0
                 for ref in (f"refs/heads/{base}", f"refs/remotes/origin/{base}")),
             f"there is no branch {base!r} to build on")
-    skills = resolve_skills()
+    skills = skill_paths()
     knowledge = learning.knowledge_relative()
     jobs_dir().mkdir(parents=True, exist_ok=True)
     numbers = [int(p.name.split("-", 1)[0]) for p in jobs_dir().iterdir()
@@ -269,14 +260,22 @@ def cmd_feedback(job, text):
     print(f"{job['id']}: feedback-{k}.md, {where}")
 
 
-def cmd_reject(job, text):
-    require(job["stage"] in WAITING | {"queued"},
-            f"{job['id']} is in {job['stage']}, not queued, needs-info or needs-human")
+def cmd_reject(args, text):
+    parser = argparse.ArgumentParser(prog="job reject")
+    parser.add_argument("job")
+    parser.add_argument("--force", action="store_true", help="discard uncommitted changes in the worktree")
+    parsed = parser.parse_args(args)
+    job = resolve(parsed.job)
+    check_rejectable(job, parsed.force)
     require(text.strip(), "no reason on stdin")
     (job_dir(job["id"]) / "rejection.md").write_text(
         f"REJECTED\n\nBy the operator while the job was {job['stage']}.\n\n{text.strip()}\n")
-    save(advance(sync(job), "rejected"))
+    job = advance(sync(job), "rejected")
+    save(job)
     print(f"{job['id']}: rejected")
+    if job.get("kept_branch"):
+        print(f"kept {job['kept_branch']}: it has commits of its own. Delete it with "
+              f"`git branch -D {job['kept_branch']}` once nothing on it is needed.")
 
 
 def cmd_answer(job, text):
@@ -356,6 +355,8 @@ def cmd_sync(arg):
 def cmd_header(arg, role=None):
     job = resolve(arg)
     requests.ensure_request(job)
+    if refresh_skills(job):
+        save(job)
     print(prompt_header(job, role))
 
 
@@ -369,7 +370,7 @@ COMMANDS = {
     ("merge", 1): lambda a: cmd_merge(resolve(a[0])),
     ("answer", 1): lambda a: cmd_answer(resolve(a[0]), sys.stdin.read()),
     ("feedback", 1): lambda a: cmd_feedback(resolve(a[0]), sys.stdin.read()),
-    ("reject", 1): lambda a: cmd_reject(resolve(a[0]), sys.stdin.read()),
+    ("reject", None): lambda a: cmd_reject(a, sys.stdin.read()),
     ("agents", 2): lambda a: cmd_agents(sync(resolve(a[0])), a[1]),
     ("sync", 1): lambda a: cmd_sync(a[0]),
     ("summary", None): lambda a: cmd_summary(a),

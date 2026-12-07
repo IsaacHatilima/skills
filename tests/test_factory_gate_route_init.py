@@ -166,6 +166,25 @@ class InitTest(unittest.TestCase):
         config = json.loads((self.s.repo / "factory/config.json").read_text())
         self.assertEqual(config["skills"]["catalog"], ".skills/catalog.md")
 
+    def test_init_follows_a_reinstall_beside_laravel_boost(self):
+        self.s.job("init", "--no-labels")
+        (self.s.repo / ".skills").mkdir()
+        (self.s.repo / ".skills" / "catalog.md").write_text("# Shared skill catalog\n")
+        out = self.s.job("init", "--no-labels").stdout
+        self.assertIn("updated   factory/config.json skills.catalog: .skills/catalog.md (was .ai/skills/catalog.md)", out)
+        config = json.loads((self.s.repo / "factory/config.json").read_text())
+        self.assertEqual(config["skills"]["catalog"], ".skills/catalog.md")
+
+    def test_init_keeps_a_catalog_set_by_hand(self):
+        self.s.job("init", "--no-labels")
+        path = self.s.repo / "factory/config.json"
+        config = json.loads(path.read_text())
+        config["skills"]["catalog"] = "vendor/skills/catalog.md"
+        path.write_text(json.dumps(config))
+        res = self.s.job("init", "--no-labels", check=False)
+        self.assertIn("MISSING   skill catalog", res.stdout)
+        self.assertEqual(json.loads(path.read_text())["skills"]["catalog"], "vendor/skills/catalog.md")
+
     def test_commands_other_than_init_need_setup(self):
         res = self.s.job("queue", check=False)
         self.assertIn("run `/factory setup`", res.stderr)

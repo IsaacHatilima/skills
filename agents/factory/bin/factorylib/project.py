@@ -110,6 +110,18 @@ def expand(path):
     return p if p.is_absolute() else repo() / p
 
 
+def skill_paths():
+    """The skill catalog, the factory's selection rules, and the library roots, as absolute paths."""
+    skills = config().get("skills", {})
+    catalog = expand(skills.get("catalog", ".ai/skills/catalog.md"))
+    require(catalog.is_file(), f"the skill catalog {catalog} doesn't exist: install the shared skills "
+                               "or set skills.catalog in factory/config.json")
+    require(SELECTION.is_file(), f"the factory's skill selection {SELECTION} is missing: reinstall the factory")
+    roots = [catalog.parent] + [expand(r) for r in skills.get("roots", [])]
+    unique = list(dict.fromkeys(str(r) for r in roots if r.is_dir()))
+    return {"catalog": str(catalog), "selection": str(SELECTION), "roots": unique}
+
+
 # ---- Delivery: GitHub pull requests, or a local merge ------------------------
 
 DELIVERIES = ("auto", "github", "local")

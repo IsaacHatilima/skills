@@ -12,7 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .project import TEMPLATES, factory_dir, has_origin, repo, run
+from .project import TEMPLATES, expand, factory_dir, has_origin, repo, run
 
 GITIGNORE_LINES = ("/factory/jobs/", "/.worktrees/")
 # factory/ holds tool-written files (config.json, a dashboard.html that init rewrites), so the
@@ -131,10 +131,30 @@ def ignored_installs(catalog):
     return res.stdout.split()
 
 
+def update_catalog(config, report):
+    """Follow a reinstall: a default catalog path moves to the one the project now has.
+
+    A path the user set by hand is never changed; init reports it if it's missing.
+    """
+    current = config["skills"].get("catalog")
+    found = catalog_path()
+    if current not in (BOOST_CATALOG, PROJECT_CATALOG, USER_CATALOG) or current == found \
+            or not expand(found).is_file():
+        return
+    config["skills"]["catalog"] = found
+    path = factory_dir() / "config.json"
+    saved = json.loads(path.read_text())
+    saved.setdefault("skills", {})["catalog"] = found
+    path.write_text(json.dumps(saved, indent=2) + "\n")
+    report.append(f"updated   factory/config.json skills.catalog: {found} (was {current})")
+
+
 def init():
     """Set the project up. Returns (report lines, whether everything succeeded)."""
     report = []
     config = write_files(report)
+    config.setdefault("skills", {})
+    update_catalog(config, report)
     ignore_runtime_paths(report)
     ignore_in_formatter(report)
     report.append(delivery_line(config))

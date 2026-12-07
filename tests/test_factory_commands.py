@@ -169,8 +169,6 @@ class CommandsTest(unittest.TestCase):
         job_id = s.start_job()
         s.to_review(job_id)
         s.review(job_id, verdict="CHANGES")
-        res = s.job("reject", job_id, input="Not now.\n", check=False)
-        self.assertIn("not queued, needs-info or needs-human", res.stderr)
         s.job("advance", job_id, "document")
         s.document(job_id, status="Not shipped")
         s.job("advance", job_id, "needs-human")
@@ -181,6 +179,59 @@ class CommandsTest(unittest.TestCase):
         self.assert_no_issue_calls()
         self.assertEqual(s.job_json(job_id)["stage"], "rejected")
         self.assertFalse(s.worktree(job_id).exists())
+
+    def test_an_active_job_without_commits_is_retired_completely(self):
+        s = self.s
+        job_id = s.create()
+        s.intake(job_id)
+        s.route(job_id)
+        s.job("advance", job_id, "spec")
+        out = s.job("reject", job_id, input="Wrong project.\n").stdout
+        self.assertNotIn("kept", out)
+        self.assertEqual(s.job_json(job_id)["stage"], "rejected")
+        self.assertFalse(s.worktree(job_id).exists())
+        self.assertEqual(s.git("branch", "--list", f"factory/{job_id}"), "")
+        self.assertIn("while the job was spec", (s.job_dir(job_id) / "rejection.md").read_text())
+
+    def test_an_active_job_with_commits_keeps_its_branch(self):
+        s = self.s
+        job_id = s.start_job()
+        s.build(job_id)
+        out = s.job("reject", job_id, input="Not now.\n").stdout
+        self.assertIn(f"kept factory/{job_id}: it has commits of its own", out)
+        self.assertFalse(s.worktree(job_id).exists())
+        self.assertNotEqual(s.git("branch", "--list", f"factory/{job_id}"), "")
+        self.assertEqual(s.gh_state()["prs"]["100"]["state"], "CLOSED")
+
+    def test_uncommitted_work_needs_force_to_discard(self):
+        s = self.s
+        job_id = s.start_job()
+        (s.worktree(job_id) / "draft.txt").write_text("half done\n")
+        res = s.job("reject", job_id, input="Not now.\n", check=False)
+        self.assertIn("has uncommitted changes", res.stderr)
+        self.assertEqual(s.job_json(job_id)["stage"], "build")
+        self.assertFalse((s.job_dir(job_id) / "rejection.md").exists())
+        s.job("reject", job_id, "--force", input="Not now.\n")
+        self.assertEqual(s.job_json(job_id)["stage"], "rejected")
+        self.assertFalse(s.worktree(job_id).exists())
+
+    def test_a_finished_job_cannot_be_rejected(self):
+        s = self.s
+        job_id = s.create(start=False)
+        s.job("reject", job_id, input="Not now.\n")
+        res = s.job("reject", job_id, input="Again.\n", check=False)
+        self.assertIn("is already rejected", res.stderr)
+
+    def test_an_unfinished_job_follows_a_moved_skill_install(self):
+        s = self.s
+        job_id = s.start_job()
+        old = s.repo / ".ai" / "skills"
+        new = s.repo / ".skills"
+        old.rename(new)
+        s.setup_factory(skills={"catalog": ".skills/catalog.md"})
+        header = s.job("header", job_id, "builder").stdout
+        self.assertIn(f"Skill catalog: {new.resolve() / 'catalog.md'}.", header)
+        self.assertEqual(s.job_json(job_id)["skills"]["catalog"], str(new.resolve() / "catalog.md"))
 
     def assert_no_issue_calls(self):
         calls = self.s.gh_state()["calls"]
