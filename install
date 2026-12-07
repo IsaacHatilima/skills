@@ -9,14 +9,14 @@ Usage:
 Run in a terminal without names, it opens a checklist: arrow keys (or j/k)
 move, space selects, `a` selects or clears everything, enter installs and
 q quits. Names are skills from skills/laravel-rust/, skills/laravel-php/,
-skills/planning/ and skills/knowledge/, as installed (`laravel-rust-models`,
-`laravel-php-actions`, `planning-brainstorming`) or by their bare name when
-only one group has it (`controllers`, `brainstorming`; `models` is in both
-Laravel groups, so it needs the prefix), plus `factory`, or `all` for every
-skill and the factory. The quality skills in skills/quality/ (review, deslop,
-simplicity, thermo-nuclear-review, security-review) come along when you pick
-a Laravel Rust or Laravel PHP skill or the factory, not with planning or
-knowledge skills alone.
+skills/nest/, skills/typescript/, skills/planning/ and skills/knowledge/, as
+installed (`laravel-rust-models`, `nest-dtos`, `planning-brainstorming`) or by
+their bare name when only one group has it (`dtos`, `brainstorming`; `models`
+is in both Laravel groups, so it needs the prefix), plus `factory`, or `all`
+for every skill and the factory. The quality skills in skills/quality/
+(review, deslop, simplicity, thermo-nuclear-review, security-review) come
+along when you pick a Laravel Rust, Laravel PHP, Nest or TypeScript skill or
+the factory, not with planning or knowledge skills alone.
 
 Without --project, everything goes into your home directory, for every
 project. Every skill has one copy, in <root>/.ai/skills/, with <root> your
@@ -28,7 +28,7 @@ account. A project with an AGENTS.md and no CLAUDE.md gets a CLAUDE.md that
 imports it (`@AGENTS.md`), and the block goes in AGENTS.md.
 
   <root>/.ai/skills/<group>-<name>/       each skill you pick, such as laravel-rust-models
-  <root>/.ai/skills/quality-<name>/       each quality skill, with a Laravel skill or the factory
+  <root>/.ai/skills/quality-<name>/       each quality skill, with a stack or TypeScript skill or the factory
   <root>/.ai/skills/catalog.md            the catalog the factory resolves skills from
   <root>/.ai/skills/<group>/index.md      a group's index, with each installed group that has one
   <root>/.ai/skills/factory/              the factory: AGENT.md, bin/, templates/, references/
@@ -56,10 +56,12 @@ SOURCE = Path(__file__).resolve().parent
 FACTORY = SOURCE / "agents" / "factory"
 SKILLS = SOURCE / "skills"
 STACK = "laravel-rust"
-# The stack groups, whose skills bring the quality skills along.
-STACKS = (STACK, "laravel-php")
-# Offered in the checklist, in this order: the stacks, then the skills that suit any stack.
-GROUPS = (*STACKS, "planning", "knowledge")
+# The stack groups.
+STACKS = (STACK, "laravel-php", "nest")
+# Groups whose skills write or review application code, so they bring the quality skills along.
+CODE = (*STACKS, "typescript")
+# Offered in the checklist, in this order: the stacks, TypeScript, then the skills that suit any stack.
+GROUPS = (*CODE, "planning", "knowledge")
 # Installed with any stack skill or the factory: the review agents use them on every job.
 QUALITY = "quality"
 ROLE_FIELDS = ("name", "description", "claude-model", "claude-tools", "claude-effort",
@@ -193,7 +195,7 @@ def listing():
     always = ", ".join(native(name, QUALITY) for name, _ in library(QUALITY))
     groups = ", ".join(f"skills/{group}/" for group in GROUPS)
     return f"Skills and workflows ({groups}, agents/):\n" + "\n".join(lines) + \
-        f"\nInstalled with any Laravel Rust or Laravel PHP skill or the factory (skills/quality/): {always}"
+        f"\nInstalled with any Laravel Rust, Laravel PHP, Nest or TypeScript skill or the factory (skills/quality/): {always}"
 
 
 def uses_boost(root):
@@ -387,8 +389,8 @@ def plan_factory(files, root, hosts, user):
 
 
 def quality(skills, factory):
-    """The quality skills that come with this selection: all of them with a stack skill or the factory."""
-    if factory or any(group in STACKS for group, _ in skills):
+    """The quality skills that come with this selection: all of them with a stack or TypeScript skill or the factory."""
+    if factory or any(group in CODE for group, _ in skills):
         return [name for name, _ in library(QUALITY)]
     return []
 

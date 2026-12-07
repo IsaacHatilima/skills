@@ -4,7 +4,7 @@ Any workflow can select skills from this library. Selection depends on its task 
 
 ## Resolve skill files
 
-Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `laravel-php/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, Laravel PHP, planning and knowledge skills are installed when picked; the quality skills come with any Laravel Rust or Laravel PHP skill or the factory. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
+Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `laravel-php/<name>/SKILL.md`, `nest/<name>/SKILL.md`, `typescript/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, Laravel PHP, Nest, TypeScript, planning and knowledge skills are installed when picked; the quality skills come with any Laravel Rust, Laravel PHP, Nest or TypeScript skill or the factory. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
 
 Resolve a selected skill in this order:
 
@@ -27,7 +27,7 @@ Each group below with an index has an `index.md` beside its skills: which roles 
 
 ## Skill ids
 
-A skill id is `<group>/<name>`, its folder path under the library root: `laravel-rust/<name>`, `laravel-php/<name>`, `planning/<name>`, `knowledge/<name>` or `quality/<name>`. Installed, it becomes `<group>-<name>`.
+A skill id is `<group>/<name>`, its folder path under the library root: `laravel-rust/<name>`, `laravel-php/<name>`, `nest/<name>`, `typescript/<name>`, `planning/<name>`, `knowledge/<name>` or `quality/<name>`. Installed, it becomes `<group>-<name>`.
 
 ## Laravel Rust
 
@@ -56,7 +56,7 @@ Laravel 13 conventions, including React and Inertia inside a Laravel app (`larav
 | laravel-php/api-responses | `laravel-php/api-responses/SKILL.md` | Adding or changing a Laravel JSON API endpoint, its response envelope or pagination output, or how API errors such as 401, 403, 404, 422, 429, and 500 are rendered. |
 | laravel-php/architecture | `laravel-php/architecture/SKILL.md` | Placing new Laravel behaviour, naming a new class, planning a feature or refactor, or reviewing where queries, validation, authorization, and responses belong. |
 | laravel-php/controllers | `laravel-php/controllers/SKILL.md` | Adding or changing Laravel controllers or routes, wiring a FormRequest and action to an endpoint, or choosing between an API response, Inertia page, and redirect. |
-| laravel-php/data | `laravel-php/data/SKILL.md` | Creating or changing Laravel input Data classes, output Resources, or the frontend-facing representation of a model, including partial updates. |
+| laravel-php/data | `laravel-php/data/SKILL.md` | Creating or changing Laravel input Data classes and how their fields are normalised, output Resources, or the frontend-facing representation of a model, including partial updates. |
 | laravel-php/eloquent-strictness | `laravel-php/eloquent-strictness/SKILL.md` | Enabling Eloquent strict mode, or when fixing a lazy-loading, missing-attribute, or discarded-attribute violation or an N+1 query. |
 | laravel-php/enums | `laravel-php/enums/SKILL.md` | Adding or changing a PHP enum used by a Laravel model, or its stored values, labels, validation, or select options. |
 | laravel-php/frontend | `laravel-php/frontend/SKILL.md` | Adding or changing React or Inertia pages, page props, Wayfinder routes, forms, or shared UI in a Laravel application's resources/js. |
@@ -69,6 +69,31 @@ Laravel 13 conventions, including React and Inertia inside a Laravel app (`larav
 | laravel-php/repositories | `laravel-php/repositories/SKILL.md` | Adding or changing application database queries, writes, relation loads, list search and filters, locks and transactions, or moving persistence out of an action or service. |
 | laravel-php/security | `laravel-php/security/SKILL.md` | Adding or reviewing Laravel authorization, policies, authentication, API tokens, CORS, CSRF exceptions, file uploads, raw queries, HTML output, rate limits, or production configuration, or before deploying a Laravel application. |
 | laravel-php/tests | `laravel-php/tests/SKILL.md` | Writing, choosing, or running tests for a Laravel application, including Pest unit, feature, action, HTTP, and browser tests, or deciding which tests a change needs. |
+
+## Nest
+
+NestJS conventions for Drizzle and Zod, with the per-action file layout domain-driver generates. A project already on Prisma keeps it; each persistence skill ends with its Prisma equivalents. Business operations use `nest/actions`.
+
+| Skill id | Canonical path | Use when |
+|---|---|---|
+| nest/actions | `nest/actions/SKILL.md` | Creating or reviewing a NestJS class that runs one business operation: its typed input, actor, transaction, side effects, and return value. |
+| nest/api-responses | `nest/api-responses/SKILL.md` | Changing the NestJS response envelope, exception filter, error codes, or paginated output, or how validation, auth, database, and unexpected errors reach the client. |
+| nest/architecture | `nest/architecture/SKILL.md` | Adding a NestJS feature or module, deciding where code belongs, sharing providers, fixing dependency-resolution or circular-import errors, using events, or setting up config validation, logging, and shutdown. |
+| nest/controllers | `nest/controllers/SKILL.md` | Adding or changing a NestJS controller or route, wiring DTOs, pipes, and guards, choosing an HTTP method or status, or reading the actor. |
+| nest/database | `nest/database/SKILL.md` | Setting up the Drizzle module, changing schema conventions, writing repository queries, fixing N+1 queries or over-fetching, using transactions, translating database errors, or paginating. |
+| nest/dtos | `nest/dtos/SKILL.md` | Creating Zod request schemas and DTOs, query or path validation, or partial updates, or deciding what an endpoint returns and how a database row becomes it. |
+| nest/jobs | `nest/jobs/SKILL.md` | Adding BullMQ background work or recurring jobs, or when a request is slow because of work the client needn't wait for. |
+| nest/migrations | `nest/migrations/SKILL.md` | Changing tables, columns, or constraints with Drizzle Kit, writing backfills, or running migrations locally, in CI, or in production. |
+| nest/security | `nest/security/SKILL.md` | Adding or reviewing auth and permission guards, public routes, ownership and tenant scoping, rate limits, CORS and helmet, JWT and refresh tokens, passwords, or secrets. |
+| nest/tests | `nest/tests/SKILL.md` | Writing or running NestJS unit and e2e tests, using an isolated test database, overriding providers, or deciding which tests a change needs. |
+
+## TypeScript
+
+Language rules for TypeScript in any stack. A stack skill wins where it is more specific, such as `nest/dtos` for request schemas.
+
+| Skill id | Canonical path | Use when |
+|---|---|---|
+| typescript/best-practices | `typescript/best-practices/SKILL.md` | Reading, writing, or reviewing any .ts or .tsx file: discriminated unions, branded ids, parsing external data at the boundary, removing `as` casts and `any`, exhaustive switches. |
 
 ## Planning
 

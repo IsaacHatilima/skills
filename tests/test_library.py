@@ -1,4 +1,4 @@
-"""The skill library (Laravel Rust, Laravel PHP, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
+"""The skill library (Laravel Rust, Laravel PHP, Nest, TypeScript, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
 
 import importlib.machinery
 import importlib.util
@@ -18,8 +18,8 @@ def load_installer():
     return module
 
 
-GROUPS = ("laravel-rust", "laravel-php", "planning", "knowledge", "quality")
-OFFERED = ("laravel-rust", "laravel-php", "planning", "knowledge")
+GROUPS = ("laravel-rust", "laravel-php", "nest", "typescript", "planning", "knowledge", "quality")
+OFFERED = ("laravel-rust", "laravel-php", "nest", "typescript", "planning", "knowledge")
 INDEXED = ("laravel-rust", "laravel-php", "quality")
 
 
@@ -87,7 +87,7 @@ class LibraryTest(unittest.TestCase):
             for name, assigned, required in rows:
                 self.assertLessEqual({r.strip() for r in assigned.split(",")}, roles, f"{group}/{name}")
                 self.assertIn(required.strip(), ("", "yes"), f"{group}/{name}")
-            if group != "quality":
+            if group not in ("quality", "typescript"):
                 for section in ("## Project skills", "## Scaffolding", "## Factory setup"):
                     self.assertIn(f"\n{section}\n", text, f"{group}: {section}")
 

@@ -1,6 +1,6 @@
 # Laravel agents and skills
 
-Skills that teach coding agents the conventions of [Laravel Rust](https://laravel.com/rust/docs/installation) and Laravel (PHP) apps, skills for brainstorming and project learning that suit any stack, plus the factory workflow. One install sets them up for Claude Code and Codex, on macOS or Linux.
+Skills that teach coding agents the conventions of [Laravel Rust](https://laravel.com/rust/docs/installation), Laravel (PHP) and NestJS apps and of TypeScript, skills for brainstorming and project learning that suit any stack, plus the factory workflow. One install sets them up for Claude Code and Codex, on macOS or Linux.
 
 ## Quick start
 
@@ -20,9 +20,11 @@ skills/
   catalog.md               the skill index the factory resolves skills from
   laravel-rust/<name>/     one folder per skill, with a SKILL.md
   laravel-php/<name>/      the Laravel (PHP) skills, the same way
+  nest/<name>/             the NestJS skills
+  typescript/<name>/       TypeScript rules for any stack
   planning/brainstorming/  brainstorm and grill an idea, one question at a time
   knowledge/learning/      retrieve and record project lessons
-  quality/<name>/          review skills, installed with any Laravel Rust or Laravel PHP skill or the factory
+  quality/<name>/          review skills, installed with any stack or TypeScript skill or the factory
   archive/                 the previous skills; never installed
 tests/                     python3 -m unittest discover -s tests
 ```
@@ -37,7 +39,7 @@ Add future workflows under `agents/<name>/`, with an `AGENT.md` entrypoint and t
 
 ## Skills
 
-Every skill lives in `skills/<group>/<name>/SKILL.md`, with lowercase, hyphenated names and YAML `name`/`description` frontmatter whose description says when to use it. The groups are `laravel-rust`, `laravel-php`, `planning` and `knowledge`, which the checklist offers, and `quality`, which installs whenever a Laravel Rust or Laravel PHP skill or the factory does, but not with planning or knowledge skills alone. Add supporting files only when needed, and register each skill in [the catalog](skills/catalog.md) as `<group>/<name>`; it installs as `<group>-<name>`. `skills/archive/` keeps the earlier Nest, Next, frontend and brand skills for reference; the installer ignores it.
+Every skill lives in `skills/<group>/<name>/SKILL.md`, with lowercase, hyphenated names and YAML `name`/`description` frontmatter whose description says when to use it. The groups are `laravel-rust`, `laravel-php`, `nest`, `typescript`, `planning` and `knowledge`, which the checklist offers, and `quality`, which installs whenever a Laravel Rust, Laravel PHP, Nest or TypeScript skill or the factory does, but not with planning or knowledge skills alone. Add supporting files only when needed, and register each skill in [the catalog](skills/catalog.md) as `<group>/<name>`; it installs as `<group>-<name>`. `skills/archive/` keeps the earlier Next, JavaScript, frontend and brand skills for reference; the installer ignores it.
 
 ## Installing
 
