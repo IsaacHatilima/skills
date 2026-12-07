@@ -14,6 +14,7 @@ Use the project's runner and layout. `@nestjs/testing` works with Jest and Vites
 - Named `*.spec.ts`, for example under `tests/unit/` mirroring `src/`. They use no database and no network.
 - Build the action with `Test.createTestingModule({ providers: [CreateProjectService, { provide: CreateProjectRepository, useValue: fake }] })` and `module.get()`, so injection tokens are exercised. Actions never touch the database (see `actions`), so faking their repositories is enough.
 - A fake keeps the real contract: the same return shapes, `null` where the real one returns `null`, and the same errors.
+- An action's unit test is the only place that fakes code the project owns, so each branch is cheap to cover; this is where it wins over `typescript/best-practices`'s "don't mock what you can run". Every write and read still gets an e2e test with real repositories and the real database, and nothing else fakes an owned class.
 - Schema tests parse the Zod schema directly (see `dtos`).
 - Request-scoped providers need `await module.resolve()`; `module.get()` throws for them.
 

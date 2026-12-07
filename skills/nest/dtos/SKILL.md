@@ -62,7 +62,8 @@ Build the update schema with `.partial()` and a `.refine()` that rejects an empt
 ## Output DTOs
 
 - Endpoints return an output DTO, never a database row, an input DTO, or `any`. Rows carry columns such as password hashes, and every new column would leak.
-- Replace the interface domain-driver generates in `types/Project.types.ts` with a Zod response schema and its inferred type. The same schema documents the route in OpenAPI.
+- The response schema is `schemas/Project.schema.ts` (`ProjectSchema`), and `types/Project.types.ts` exports its inferred type, `Project`, as domain-driver generates them. Replace the generated placeholder fields with the response's real fields. The same schema documents the route in OpenAPI.
+- domain-driver generates input schemas with `z.object()`; change them to `z.strictObject()`.
 - `types/Project.mapper.ts` exports the columns the response needs, the record type those columns produce, and a mapper that copies each field. Repositories select or return exactly those columns (see `database`), and the flow's repository calls the mapper.
 - Mappers turn dates into ISO strings and never query.
 
@@ -76,13 +77,15 @@ export type CreateProject = z.infer<typeof CreateProjectSchema>;
 // dto/CreateProject.dto.ts
 export class CreateProjectDto extends createZodDto(CreateProjectSchema) {}
 
-// types/Project.types.ts
+// schemas/Project.schema.ts
 export const ProjectSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   taskCount: z.number().int(),
   createdAt: z.iso.datetime(),
 });
+
+// types/Project.types.ts
 export type Project = z.infer<typeof ProjectSchema>;
 
 // types/Project.mapper.ts

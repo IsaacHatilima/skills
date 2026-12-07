@@ -31,6 +31,7 @@ The official NestJS skills (`nestjs`, `nestjs-feature`, `nestjs-auth`, `nestjs-d
 | `nestjs-data` | `database`, `migrations` |
 | `nestjs-testing` | `tests` |
 | `nestjs-production` | `architecture`, `security` and `jobs`, for config, logging, health checks, rate limits, OpenAPI, shutdown and queues |
+| `drizzle` (Drizzle's own, from the project's `drizzle-kit skills`) | `database` and `migrations`, for drizzle-kit commands, the migrations folder, rename hints and branch conflicts |
 
 Where an official skill and a `nest` skill differ, the `nest` skill wins: it records the project's layout (one class per action in each layer, as domain-driver generates), actions over repositories, and the `{ success, data, error }` envelope, which the official skills' general advice doesn't know. The official skills win on what the `nest` skills don't cover, such as Server-Sent Events, observability and health checks. Project guidance (`AGENTS.md`, `CLAUDE.md`) wins over both.
 
@@ -48,11 +49,12 @@ A Nest app scaffolds each new feature with `domain-driver`. Run it through the h
 
     Without `-a` it writes only the six folders, each with a `.gitkeep`, and the module.
   - `make:action notes/Note archiveNote` adds one bespoke action: `controllers/ArchiveNote.controller.ts`, `services/ArchiveNote.service.ts` and `repositories/ArchiveNote.repository.ts`, registered before `ShowNoteController` so its route isn't swallowed by `:id`. Its flags are `--with-input` (adds `schemas/ArchiveNote.schema.ts` and `dto/ArchiveNote.dto.ts`, validating the body, or the query with `--method get`), `--returns list|one|void` (default `list`), `--method get|post|put|patch|delete` (default `post` with `--with-input`, otherwise `get`), and `--on-record` for a `/:id/<slug>` route. Name the action verb then noun, as `nest/actions` says: the file and class names and the route slug come from it, so `archiveNote --on-record` routes `GET :id/archive-note`, and the spec names the route path when it should differ. Editing an existing module needs the project's own `typescript` package; when the command prints `Did not edit … Add by hand`, add the printed imports and registrations in that order.
+  - An entity named like a `@nestjs/common` export, such as `Post` or `Get`, keeps its name: the generated file imports the decorator as `Nest<Name>` (`Post as NestPost`, used as `@NestPost()`). Don't rename the entity to avoid it.
   - `make:controller`, `make:service`, `make:repository`, `make:schema` and `make:types <feature>/<Entity>` write one layer of the standard actions for an existing feature.
   - There is no generator for migrations, jobs or tests, and none adds the response envelope or Drizzle code: write them by hand as `nest/migrations`, `nest/jobs`, `nest/tests`, `nest/api-responses` and `nest/database` say. `--route` changes nothing on Nest.
 
   Turn the output into explicit Keep, Delete and Then lists that name every file:
-  - **Then:** every generated repository is a stub that throws, to be written with Drizzle as `nest/database` says, and every generated controller needs the changes `nest/controllers` lists (`@Put` to `@Patch` for a partial update, no `@HttpCode(204)` on Delete, a pipe on `@Param('id')`, and `@Post` or `@Patch` for a `make:action` that changes state, which generates `@Get` without `--with-input`).
+  - **Then:** every generated repository is a stub that throws, to be written with Drizzle as `nest/database` says; the generated `schemas/<Entity>.schema.ts` response schema gets the real fields and the input schemas become `z.strictObject()` (see `nest/dtos`); and every generated controller needs the changes `nest/controllers` lists (`@Put` to `@Patch` for a partial update, no `@HttpCode(204)` on Delete, a pipe on `@Param('id')`, and `@Post` or `@Patch` for a `make:action` that changes state, which generates `@Get` without `--with-input`).
   - **Delete:** the standard actions the feature doesn't route, with their module entries.
 - **Builder:** run `domain-driver` from the app root in the worktree. If it prints a `Stack:` that differs from the spec, stop and write BLOCKED.
 

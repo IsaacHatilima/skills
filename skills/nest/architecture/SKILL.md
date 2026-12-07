@@ -14,10 +14,10 @@ Features follow domain-driver: `src/features/<feature>/` when `src/features` exi
 | Folder | Holds | Skill |
 |---|---|---|
 | `controllers/` | `CreateProject.controller.ts`: route, guards, one action call | `controllers` |
-| `schemas/`, `dto/` | Zod input schemas and their `createZodDto` classes | `dtos` |
+| `schemas/`, `dto/` | Zod input and response schemas, and the input schemas' `createZodDto` classes | `dtos` |
 | `services/` | `CreateProject.service.ts`: the action | `actions` |
 | `repositories/` | `CreateProject.repository.ts`: the feature's queries and transactions | `database` |
-| `types/` | Response schemas, types, and mappers | `dtos` |
+| `types/` | The response type inferred from its schema, and the mapper | `dtos` |
 
 The flow is controller → validated DTO → action → repositories → output DTO → envelope (see `api-responses`). Jobs and scripts call the same actions.
 

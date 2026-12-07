@@ -37,7 +37,7 @@ Validate, narrow and handle errors at system boundaries: HTTP handlers, server f
 | Boundary validation | Parse where data enters into a named domain type. `Record<string, unknown>` stops at that parse. |
 | Derived types | Reach for `Pick`, `Omit`, `Parameters`, `ReturnType`, `Awaited` and `typeof` before declaring a new interface. |
 | Object arguments | Pass an object, not positional arguments, so order documents itself. Skip on hot paths such as render loops and parsers. |
-| Real tests | Don't mock what you can run. Use the framework's real test primitives; mock only what can't run locally. |
+| Real tests | Don't mock what you can run. Use the framework's real test primitives; mock only what can't run locally. A stack's tests skill decides which layer may fake owned code, such as `nest/tests` faking an action's repositories in its unit test while the e2e test keeps them real. |
 | Structured logging | Use the project's logger with enough context to debug from an id. No `console.log` in shipped code. |
 
 ## Reviewing TypeScript
