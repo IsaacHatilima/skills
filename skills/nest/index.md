@@ -38,13 +38,22 @@ Where an official skill and a `nest` skill differ, the `nest` skill wins: it rec
 
 A Nest app scaffolds each new feature with `domain-driver`. Run it through the header's `Tools:` command for it, if the header gives one, never an assumed bare `domain-driver` or `npx domain-driver` otherwise. `nest/architecture` says where the generated folders go, and `nest/controllers`, `nest/dtos` and `nest/actions` say what to change in the generated files.
 
-- **Spec:** confirm `cd <worktree> && domain-driver detect` prints `Stack: nest`, then write each command with its flags:
-  - `make:feature <feature>/<Entity> -a` writes every layer of a standard feature (`controllers/`, `services/`, `repositories/`, `schemas/`, `dto/`, `types/` and `<feature>.module.ts`), one file per action in each layer, and registers the module. Without `-a` it writes only the folders and the module.
-  - `make:action <feature>/<Entity> <action>` adds one bespoke action across the layers: `--with-input` for a Zod-validated body (or query, with `--method get`), `--returns list|one|void`, `--method get|post|put|patch|delete`, and `--on-record` for a `/:id/<slug>` route.
-  - `make:schema` and `make:types` write one layer for an existing feature.
-  - There is no generator for migrations or jobs: write them by hand as `nest/migrations` and `nest/jobs` say.
+- **Spec:** confirm `cd <worktree> && domain-driver detect` prints `Stack: nest` (it also prints the feature root: `--root`, then `domainDriver.featureRoot` in `package.json`, then `src/features` if it exists, then `src`). Then write each command with its flags. Global flags go before the command: `--root <dir>`, and `--no-auto-register` to print module registrations instead of editing the module files.
+  - `make:feature notes/Note -a` writes, under `<root>/notes/`:
+    - `notes.module.ts`, registered in the area module or `src/app.module.ts`;
+    - `controllers/`, `services/` and `repositories/`, each with `ListNote`, `ShowNote`, `CreateNote`, `UpdateNote` and `DeleteNote` files, such as `controllers/CreateNote.controller.ts`, all registered in the module;
+    - `dto/CreateNote.dto.ts` and `dto/UpdateNote.dto.ts` (`createZodDto`);
+    - `schemas/Note.schema.ts`, `schemas/CreateNote.schema.ts` and `schemas/UpdateNote.schema.ts`;
+    - `types/Note.types.ts`.
 
-  Turn the output into explicit Keep, Delete and Then lists that name every file, such as the standard actions the feature doesn't route, and the generated `@Put`, `@HttpCode(204)` and bare `@Param('id')` that `nest/controllers` says to change.
+    Without `-a` it writes only the six folders, each with a `.gitkeep`, and the module.
+  - `make:action notes/Note archiveNote` adds one bespoke action: `controllers/ArchiveNote.controller.ts`, `services/ArchiveNote.service.ts` and `repositories/ArchiveNote.repository.ts`, registered before `ShowNoteController` so its route isn't swallowed by `:id`. Its flags are `--with-input` (adds `schemas/ArchiveNote.schema.ts` and `dto/ArchiveNote.dto.ts`, validating the body, or the query with `--method get`), `--returns list|one|void` (default `list`), `--method get|post|put|patch|delete` (default `post` with `--with-input`, otherwise `get`), and `--on-record` for a `/:id/<slug>` route. Name the action verb then noun, as `nest/actions` says: the file and class names and the route slug come from it, so `archiveNote --on-record` routes `GET :id/archive-note`, and the spec names the route path when it should differ. Editing an existing module needs the project's own `typescript` package; when the command prints `Did not edit … Add by hand`, add the printed imports and registrations in that order.
+  - `make:controller`, `make:service`, `make:repository`, `make:schema` and `make:types <feature>/<Entity>` write one layer of the standard actions for an existing feature.
+  - There is no generator for migrations, jobs or tests, and none adds the response envelope or Drizzle code: write them by hand as `nest/migrations`, `nest/jobs`, `nest/tests`, `nest/api-responses` and `nest/database` say. `--route` changes nothing on Nest.
+
+  Turn the output into explicit Keep, Delete and Then lists that name every file:
+  - **Then:** every generated repository is a stub that throws, to be written with Drizzle as `nest/database` says, and every generated controller needs the changes `nest/controllers` lists (`@Put` to `@Patch` for a partial update, no `@HttpCode(204)` on Delete, a pipe on `@Param('id')`, and `@Post` or `@Patch` for a `make:action` that changes state, which generates `@Get` without `--with-input`).
+  - **Delete:** the standard actions the feature doesn't route, with their module entries.
 - **Builder:** run `domain-driver` from the app root in the worktree. If it prints a `Stack:` that differs from the spec, stop and write BLOCKED.
 
 ## Factory setup
