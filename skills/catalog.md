@@ -23,6 +23,8 @@ Each group below with an index has an `index.md` beside its skills: which roles 
 |---|---|
 | Laravel Rust | `laravel-rust/index.md` |
 | Laravel PHP | `laravel-php/index.md` |
+| Nest | `nest/index.md` |
+| TypeScript | `typescript/index.md` |
 | Quality | `quality/index.md` |
 
 ## Skill ids

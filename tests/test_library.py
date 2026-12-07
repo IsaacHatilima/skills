@@ -20,7 +20,7 @@ def load_installer():
 
 GROUPS = ("laravel-rust", "laravel-php", "nest", "typescript", "planning", "knowledge", "quality")
 OFFERED = ("laravel-rust", "laravel-php", "nest", "typescript", "planning", "knowledge")
-INDEXED = ("laravel-rust", "laravel-php", "quality")
+INDEXED = ("laravel-rust", "laravel-php", "nest", "typescript", "quality")
 
 
 def skill_dirs(groups=GROUPS):
