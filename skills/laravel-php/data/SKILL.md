@@ -1,6 +1,6 @@
 ---
 name: data
-description: "Use when creating or changing Laravel input Data classes, output Resources, or the frontend-facing representation of a model, including partial updates."
+description: "Use when creating or changing Laravel input Data classes, how their fields are normalised (title case for names, a capital first letter for titles and sentences, lowercase emails), output Resources, or the frontend-facing representation of a model, including partial updates."
 ---
 
 # Data
@@ -11,11 +11,66 @@ Applies to: `app/Data/**`. Uses `spatie/laravel-data`; if it's missing, install 
 
 - Lives in `app/Data/{Domain}/` as `{Operation}Data`, with readonly properties.
 - Built only through an explicit, typed `fromRequest()` that the controller calls after the FormRequest has authorized and validated. Don't use automatic request injection, container resolution, or `from($request)`.
-- The factory reads only validated, known fields through typed getters such as `$request->string('name')`. It owns domain normalization: trimming, letter case, and turning blank strings into null. Passwords and other opaque values pass through untouched.
+- The factory reads only validated, known fields through typed getters such as `$request->string('name')`, and gives each field its normalisation (see below). Passwords and other opaque values pass through untouched.
 - Jobs and commands build the same Data through their own factory.
 - An operation that only ever happens as part of a larger create may take that create's Data instead of its own class, such as `CreateProfile::handle(User $user, CreateUserData $data)`.
 - Partial-update contracts use [`Optional`](https://spatie.be/docs/laravel-data/v4/as-a-data-transfer-object/optional-properties) properties, so an omitted field differs from an explicit `null`. A table's update grows through one partial-update Data, such as `UpdateUserData` with `string|Optional $email` and later a role, with one factory per form that fills only its fields. The operation writes only the fields that aren't `Optional` (see `repositories`).
 - Data is never sent to the frontend or passed wholesale to Eloquent. Actions pass the needed typed input to repositories, which map columns explicitly (see `repositories`).
+
+## Input normalisation
+
+Laravel's global `TrimStrings` and `ConvertEmptyStringsToNull` middleware have already trimmed every string except `password`, `password_confirmation` and `current_password`, and turned blank strings into `null`. They're in Laravel's default global stack, and the starter's `bootstrap/app.php` keeps them. Never `trim()` by hand, and never remove them.
+
+The Data factory gives each field the letter case its kind needs. Decide the kind from what the field holds, not only from its name: a `name` on a person, pet or city is a name, and a `title` on a todo is sentence text.
+
+| Kind | Examples | Stored as | `NormalizesInput` |
+|---|---|---|---|
+| Names | People, pets and other animals, countries, cities, companies, places | `Str::title()`: `"jack o'neil"` becomes `"Jack O'neil"` | `self::name()` |
+| Each word capitalised, the rest as typed | Job titles, street addresses, book and film titles | `Str::ucwords()`: `"senior DevOps engineer"` becomes `"Senior DevOps Engineer"` | `self::words()` |
+| Titles and sentence text | Todo, note and post titles, bodies, descriptions | `Str::ucfirst()`: `"clean the house"` becomes `"Clean the house"` | `self::sentence()` |
+| Emails, usernames and codes | | `Str::lower()`, so the `unique` check and the stored value agree | `self::identifier()` |
+| Never transformed | Passwords, slugs, URLs, tokens, phone numbers, and any field the user exempts | As typed (trimmed, except passwords) | `->value()` |
+
+- `Str::title()` lowercases the rest of each word and starts a word after a hyphen, so `"mary-jane smith"` becomes `"Mary-Jane Smith"`. Correctly typed names change too: `"McDonald"` becomes `"Mcdonald"`, `"Ludwig van Beethoven"` becomes `"Ludwig Van Beethoven"`, `"da Silva"` becomes `"Da Silva"`, and `"ÉLODIE"` becomes `"Élodie"`. This is the agreed trade-off for names, as in the Laravel Rust skills: names are stored consistently, at the cost of internal capitals and lowercase particles.
+- `Str::ucwords()` capitalises each word's first letter and keeps the rest as typed, so it keeps `"DevOps"` where `Str::title()` gives `"Devops"`. It splits only on whitespace (`"mary-jane"` becomes `"Mary-jane"`) and leaves `"ÉLODIE"` as typed, which is why names use `Str::title()`.
+- `Str::ucfirst()` changes only the first character: `"clean the HOUSE"` keeps `"HOUSE"`, `"iPhone case"` becomes `"IPhone case"`, and `"3 eggs"` stays as typed. Never use `Str::title()` on sentence text, which would give `"Clean The House"`.
+
+Each transform lives once, in the `NormalizesInput` trait in `app/Data/Concerns/`, one method per kind; every Data class uses it, so no `fromRequest()` repeats one. laravel-data's casts (`#[WithCast]`) run only through `Data::from()`, which these factories don't use, so they can't hold this.
+
+`app/Data/Concerns/NormalizesInput.php`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Data\Concerns;
+
+use Illuminate\Support\Stringable;
+
+trait NormalizesInput
+{
+    protected static function name(Stringable $value): string
+    {
+        return $value->title()->value();
+    }
+
+    protected static function words(Stringable $value): string
+    {
+        return $value->ucwords()->value();
+    }
+
+    protected static function sentence(Stringable $value): string
+    {
+        return $value->ucfirst()->value();
+    }
+
+    protected static function identifier(Stringable $value): string
+    {
+        return $value->lower()->value();
+    }
+}
+```
 
 ## Output Resources
 
@@ -34,12 +89,14 @@ declare(strict_types=1);
 
 namespace App\Data\Users;
 
+use App\Data\Concerns\NormalizesInput;
 use App\Http\Requests\Users\CreateUserRequest;
-use Illuminate\Support\Str;
 use Spatie\LaravelData\Data;
 
 final class CreateUserData extends Data
 {
+    use NormalizesInput;
+
     public function __construct(
         public readonly string $name,
         public readonly string $email,
@@ -49,19 +106,17 @@ final class CreateUserData extends Data
 
     public static function fromRequest(CreateUserRequest $request): self
     {
-        $phoneNumber = trim($request->string('phone_number')->value());
-
         return new self(
-            name: Str::title(trim($request->string('name')->value())),
-            email: Str::lower(trim($request->string('email')->value())),
-            phoneNumber: $phoneNumber === '' ? null : $phoneNumber,
+            name: self::name($request->string('name')),
+            email: self::identifier($request->string('email')),
+            phoneNumber: $request->filled('phone_number') ? $request->string('phone_number')->value() : null,
             password: $request->string('password')->value(),
         );
     }
 }
 ```
 
-`string()` returns an empty string for missing or null input, so a blank phone number becomes `null` after trimming.
+`ConvertEmptyStringsToNull` has already turned a blank phone number into `null`, which `filled()` reports as missing. A phone number is kept as typed.
 
 `app/Data/Users/UpdateUserData.php` is the one update contract for the `users` table:
 
@@ -72,20 +127,22 @@ declare(strict_types=1);
 
 namespace App\Data\Users;
 
+use App\Data\Concerns\NormalizesInput;
 use App\Http\Requests\Settings\UpdateEmailRequest;
-use Illuminate\Support\Str;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Optional;
 
 final class UpdateUserData extends Data
 {
+    use NormalizesInput;
+
     public function __construct(
         public readonly string|Optional $email = new Optional(),
     ) {}
 
     public static function fromEmailRequest(UpdateEmailRequest $request): self
     {
-        return new self(email: Str::lower(trim($request->string('email')->value())));
+        return new self(email: self::identifier($request->string('email')));
     }
 }
 ```
@@ -128,7 +185,7 @@ final class UserResource extends Resource
 ## Verify
 
 Tests cover:
-- normalization, including blank-to-null;
+- each field's normalisation: a name title-cased, a title or sentence with its first letter uppercased, an email lowercased, and a blank optional field as `null`;
 - ignored extra fields;
 - passwords passed through untouched;
 - omitted versus `null` on partial updates;

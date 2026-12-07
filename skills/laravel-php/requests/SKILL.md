@@ -13,7 +13,7 @@ Applies to: `app/Http/Requests/**`.
   - Name it `{Operation}Request`, such as `CreateUserRequest`.
   - Share a `Save{Noun}Request` only when create and update have identical rules and authorization.
   - Lists use `List{Nouns}Request`.
-- A FormRequest only authorizes and validates. It doesn't normalize, build Data, query, write, or build responses.
+- A FormRequest only authorizes and validates. It doesn't normalize (letter case belongs to the Data factory, and trimming and blank-to-null to Laravel's global middleware; see `data`), build Data, query, write, or build responses. Don't override `prepareForValidation()` to transform input.
 - Set request options with attributes from `Illuminate\Foundation\Http\Attributes` instead of properties: `#[StopOnFirstFailure]`, `#[ErrorBag('login')]`, `#[RedirectToRoute('users.index')]`.
 - Choose authorization from the project's installed stack and documented rules, not a runtime `class_exists()` branch:
   - With `spatie/laravel-permission`, `authorize()` uses its permission API, such as `$this->user()?->hasPermissionTo('users.create') ?? false`, or the project's established permission helper. Use existing permission names and the active guard/team context. Do not replace this with `Gate::allows()` or `$user->can()`, which goes through Gate too. Do not install the package merely to follow this branch.

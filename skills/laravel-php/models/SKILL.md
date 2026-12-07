@@ -21,6 +21,7 @@ Applies to: `app/Models/**`.
 - Cast string enum columns to their backed enum in `casts()` (see `enums`). Use a custom cast or `Attribute` for value objects, such as money stored in minor units.
 - Local scopes are protected `#[Scope]` methods, called from repositories. Reserve a global scope, registered with `#[ScopedBy]`, for a filter that every query must have, such as tenant isolation. Never define the same filter both ways.
 - Recoverable records use `SoftDeletes`.
+- Models store input as the Data factory normalised it (see `data`): no mutators or `Attribute` setters that trim or change letter case.
 - Every model has a class-level PHPDoc block. Use `@property` for writable attributes and `@property-read` for computed attributes and relations. Types match the casts and nullability; to-many relations use collection generics.
 
 ## Example

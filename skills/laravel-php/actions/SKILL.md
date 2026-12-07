@@ -19,7 +19,7 @@ Applies to: `app/Actions/**`, or `app/Services/**` in a project that uses servic
 - Request input arrives as a Data object built by the caller (see `data`); existing records arrive as models. Never accept a Request or a request array.
 - Pass the actor and parent models to `handle()`. Never read `auth()`, `request()`, or `#[CurrentUser]` inside an action.
 - Small internal values may be typed scalars or PHPDoc-shaped arrays, such as `@param list<string> $userIds`. Use Data once a value needs normalization or crosses boundaries.
-- Trust Data's normalization; don't trim or parse again.
+- Trust Data's normalization; don't trim, change letter case or parse again (see `data`).
 - Owner, tenant, and team columns come from the actor or parent, never from input. Every read is scoped to records the caller may see (see `security`).
 
 ## Repository calls
@@ -76,7 +76,7 @@ final readonly class CreateUserAction
 }
 ```
 
-`CreateUserData` has already lower-cased the email, so the repository check matches stored values; the unique index still guards concurrent inserts. The action injects only the domain's entry repository; its operation classes are shown in `repositories`.
+`CreateUserData` has already lower-cased the email with `self::identifier()`, so the repository check matches stored values; the unique index still guards concurrent inserts. The action injects only the domain's entry repository; its operation classes are shown in `repositories`.
 
 ## Verify
 

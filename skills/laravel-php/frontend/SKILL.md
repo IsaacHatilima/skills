@@ -32,7 +32,7 @@ Applies to: `resources/js/**`. Apply each tool's rules only if that tool is inst
 - JSON lookups, such as search-as-you-type, use Inertia v3's `useHttp`, debounced.
   - Cancelling an in-flight request rejects its promise. Mark the cancellation with the `onCancel` option and report only other failures.
   - Don't import runtime values from `@inertiajs/core`; it isn't a direct dependency.
-- Use the existing flash mechanism only after deliberate changes. Don't toast every write or replay a toast on navigation.
+- Every user-initiated write (create, update, status change, delete) shows a toast. The controller flashes it (see `controllers`), and the global `<Toaster>` in `app.tsx` shows it through `useFlashToast()`, which reads `flash.toast` as `{ type: 'success' | 'info' | 'warning' | 'error'; message: string }`. Pages never call `toast()` by hand for a server result, and never replay a toast on navigation.
 
 ## UI
 

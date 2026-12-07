@@ -24,10 +24,51 @@ Applies to: `tests/**`, `phpunit.xml*`, `playwright.config.*`.
 - Repository tests own persistence details: selected and persisted columns, record/tenant scopes, eager loading, pagination, rollback and locking. Action tests own business decisions and orchestration, the returned model or Resource, side effects and failures; keep database-backed coverage of the combined action/repository flow.
 - HTTP tests own the wiring: authorization, validation, the action call, and the response.
   - API tests assert the `api-responses` contract.
-  - Web tests assert the Inertia component and props, redirects, session errors, and intended flash.
+  - Web tests assert the Inertia component and props, redirects and session errors. Every user-initiated write asserts its toast with `assertInertiaFlash('toast', ['type' => 'success', 'message' => '...'])`; the comparison is strict, so keep `type` before `message`.
+  - Each Data factory has a unit test in `tests/Unit/Data/{Domain}/` for its fields' normalisation (see `data`), and the HTTP test for the write asserts the stored, normalised value.
 - Browser tests cover what HTTP assertions can't see: client rendering, form errors, navigation, pending states, and JavaScript errors.
 - Fake external boundaries: the HTTP client, mail, notifications, storage, and the queue. Keep owned actions, repositories, models, and policies real in feature tests. Queued work is tested as `jobs` describes.
 - Every test must be able to catch a real regression. Don't test getters, framework behaviour, or documentation wording.
+
+## Examples
+
+`tests/Unit/Data/Users/CreateUserDataTest.php` covers the factory's normalisation. The request is never sent, so the global middleware doesn't run and the password keeps its spaces:
+
+```php
+<?php
+
+use App\Data\Users\CreateUserData;
+use App\Http\Requests\Users\CreateUserRequest;
+
+test('names are title-cased, emails lowercased, and passwords kept as typed', function () {
+    $request = CreateUserRequest::create('/users', 'POST', [
+        'name' => "jack o'neil",
+        'email' => 'Jack@Example.COM',
+        'password' => ' secret password ',
+    ]);
+
+    $data = CreateUserData::fromRequest($request);
+
+    expect($data->name)->toBe("Jack O'neil")
+        ->and($data->email)->toBe('jack@example.com')
+        ->and($data->phoneNumber)->toBeNull()
+        ->and($data->password)->toBe(' secret password ');
+});
+```
+
+In `tests/Feature/Http/Todos/TodoControllerTest.php`, the HTTP test sends padded, lowercase input through the middleware and asserts the stored value and the toast:
+
+```php
+test('a new todo starts with a capital and confirms with a toast', function () {
+    $user = User::factory()->create();
+
+    $response = $this->actingAs($user)->post(route('todos.store'), ['title' => '  clean the house ']);
+
+    $response->assertRedirect(route('todos.index'))
+        ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Todo created.']);
+    $this->assertDatabaseHas('todos', ['user_id' => $user->id, 'title' => 'Clean the house']);
+});
+```
 
 ## Development loop
 

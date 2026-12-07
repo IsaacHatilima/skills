@@ -11,7 +11,7 @@ Select by the code actually changed, and choose the skills whose documented scop
 | `laravel-php/architecture` | spec-writer, builder, reviewer-code |  | Any change under `app/`: where behaviour goes, the FormRequest → Data → action → repository → controller flow, class naming and attributes. |
 | `laravel-php/controllers` | spec-writer, builder, reviewer-code, reviewer-security |  | Controllers or routes change, including the agreed single-action or resource format, route names, nested bindings and controller middleware. |
 | `laravel-php/requests` | spec-writer, builder, reviewer-code, reviewer-security |  | A FormRequest, its rules, its authorization, or query parameters such as filters, sorting and pagination change. |
-| `laravel-php/data` | spec-writer, builder, reviewer-code |  | Input Data classes, output Resources, or the frontend-facing shape of a model change, including partial updates. |
+| `laravel-php/data` | spec-writer, builder, reviewer-code |  | Input Data classes and their field normalisation, output Resources, or the frontend-facing shape of a model change, including partial updates. |
 | `laravel-php/actions` | spec-writer, builder, reviewer-code |  | An action or operation service changes. |
 | `laravel-php/repositories` | spec-writer, builder, reviewer-code |  | Database queries, writes, relation loads, list search and filters, locks or transactions change, or persistence moves out of an action. |
 | `laravel-php/models` | spec-writer, builder, reviewer-code |  | An Eloquent model, its casts, relationships, scopes, fillable columns or PHPDoc properties change. |
@@ -65,4 +65,6 @@ The builder commits what the commands wrote as `Scaffold <feature> with artisan`
 
 - **Layout.** The layers in `architecture` are the design: FormRequest, Data, action, repository, Resource, controller. Never ask to merge them; judge what each class holds.
 - **Scaffold.** `domain-driver` output in a Laravel PHP app is a finding.
+- **Toasts.** Reviewer-ui and reviewer-ux flag a user-initiated write (create, update, status change, delete) that redirects without flashing `toast` (see `controllers` and `frontend`), and a page that calls `toast()` by hand for a server result.
+- **Input normalisation.** Reviewer-code flags a Data factory that leaves a field's letter case to chance, trims by hand, or transforms outside `NormalizesInput` (see `data`), and a write test that doesn't assert the normalised value.
 - **Access control.** The enforcement points are the FormRequest's `authorize()` with the project's permission API or Gate and policies (see `requests`), controller and route middleware such as `#[Middleware('auth')]`, and route-model binding scoped with `scopeBindings()`.

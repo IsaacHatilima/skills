@@ -45,7 +45,7 @@ Read the agreed controller format in the project's `AGENTS.md` or `CLAUDE.md`. B
 - **Blade:** return `view()` with the action's prepared output and page metadata. Templates do not run queries or trigger lazy loading.
 - **Web writes:**
   - Redirect with `to_route()` or `back()`.
-  - Flash translated feedback only when a deliberate change would otherwise be unclear. Background writes, such as marking a notice read, need none.
+  - Every user-initiated write (create, update, status change, delete) flashes a toast before redirecting: `Inertia::flash('toast', ['type' => 'success', 'message' => __('Todo created.')])`, with `type` one of `success`, `info`, `warning` or `error` and a translated message. The frontend shows it (see `frontend`). Only a write the user didn't ask for, such as marking a notice read when it's opened, has none.
 - **Authentication:** session-based controllers handle session mechanics here. Token-based APIs follow their own guard.
 
 ## Single-action API example
@@ -119,7 +119,9 @@ final class UserController
     {
         $createUser->handle(CreateUserData::fromRequest($request));
 
-        return to_route('users.index')->with('success', __('User created successfully.'));
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('User created.')]);
+
+        return to_route('users.index');
     }
 }
 ```
@@ -130,7 +132,7 @@ Register it with `Route::resource('users', UserController::class)->only(['index'
 
 - **Format:** route registration matches the documented single-action or shared/resource format and the actual method names.
 - **API:** the five envelope keys; status codes; private fields excluded; 401, 403, 404, and 422 with and without a JSON `Accept` header; pagination; empty 204 bodies.
-- **Web:** the Inertia component and props or Blade view and data, redirects, session errors, and flash only where intended.
+- **Web:** the Inertia component and props or Blade view and data, redirects, session errors, and a toast on every user-initiated write.
 - **Routes:** scoped bindings reject a child of another parent.
 
 References: Laravel's [single-action controllers](https://laravel.com/docs/13.x/controllers#single-action-controllers) and [resource controllers](https://laravel.com/docs/13.x/controllers#resource-controllers). Match APIs to the project's installed Laravel version.
