@@ -37,7 +37,7 @@ When knowledge changed, stage its exact files and commit once as `docs: record v
 STATUS: RECORDED
 COMMIT: <reviewed code SHA, not the later knowledge commit>
 FINDINGS: <all batch finding IDs, separated by commas>
-LESSONS: <relative lesson paths, separated by commas; exclude index.md>
+LESSONS: <lesson paths relative to the worktree, such as Knowledge/testing/factories.md, separated by commas; exclude index.md>
 
 ## Summary
 <which lessons were created or revised and why>

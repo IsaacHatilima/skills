@@ -209,6 +209,14 @@ Historical branch verification, not a claim about deployment or every later impl
         self.assertIn("code-r1-1", (s.worktree(job_id) / lesson).read_text())
         self.assertNotEqual(taught, reviewed)
 
+    def test_lesson_paths_relative_to_the_knowledge_root_are_accepted(self):
+        s = self.s
+        job_id, reviewed, _ = self.second_review(verdict="CHANGES")
+        s.job("advance", job_id, "teach")
+        lesson, _ = self.record_lesson(job_id, reviewed)
+        self.report(job_id, reviewed, status="RECORDED", lessons=lesson.removeprefix("Knowledge/"))
+        s.job("advance", job_id, "build")
+
     def test_one_round_batches_multiple_confirmed_fixes(self):
         s = self.s
         job_id, reviewed, resolution = self.second_review()
