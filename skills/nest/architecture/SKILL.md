@@ -21,7 +21,7 @@ Features follow domain-driver: `src/features/<feature>/` when `src/features` exi
 
 The flow is controller → validated DTO → action → repositories → output DTO → envelope (see `api-responses`). Jobs and scripts call the same actions.
 
-- Scaffold with `npx domain-driver make:feature <feature>/<Entity> -a` or `make:action <feature>/<Entity> <actionName>`. Don't hand-write a layer it generates; it also registers the module, controllers, and providers.
+- Scaffold with `domain-driver make:feature <feature>/<Entity> -a` or `make:action <feature>/<Entity> <actionName>`, run through the factory header's `Tools:` command when there is one, or as the project documents it; never assume a linked `domain-driver` or `npx domain-driver`. Don't hand-write a layer it generates; it also registers the module, controllers, and providers. Migrations and jobs have no generator.
 - Infrastructure lives in `src/database` (the Drizzle module, schema, and migration runner), `src/config`, `src/common`, and `src/security`. Code several features share goes in a `shared/` module, including repositories for SQL more than one flow runs.
 
 ## Modules and providers
