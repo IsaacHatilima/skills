@@ -58,6 +58,15 @@ class LocalDeliveryTest(unittest.TestCase):
         self.assertIn("wrote     factory/config.json", out)
         self.assertTrue((other / "factory" / "config.json").is_file())
 
+    def test_a_personal_worktree_under_worktrees_is_its_own_checkout(self):
+        s = self.s
+        s.start_job()
+        mine = (s.repo / ".worktrees" / "tester").resolve()
+        s.git("worktree", "add", "-b", "tester", str(mine))
+        out = s.run(str(BIN / "job"), "init", "--no-labels", cwd=mine, check=False).stdout
+        self.assertIn("wrote     factory/config.json", out)
+        self.assertTrue((mine / "factory" / "config.json").is_file())
+
     def test_tool_commands_come_from_config(self):
         s = self.s
         s.setup_factory(tools={"domain-driver": "node ~/Development/domain-driver/dist/index.js", "gen": "bin/gen"})

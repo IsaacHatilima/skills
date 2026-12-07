@@ -46,9 +46,24 @@ def repo():
     if res.returncode != 0:
         raise Refused("run this inside the project's git repository")
     top = Path(res.stdout.strip()).resolve()
-    if top.parent.name == ".worktrees" and (top.parent.parent / "factory").is_dir():
-        return top.parent.parent
-    return top
+    return job_owner(top) or top
+
+
+def job_owner(checkout):
+    """The checkout whose factory job uses this one as its worktree, if any.
+
+    Being under another checkout's .worktrees/ isn't enough: a person's own linked
+    worktree can sit there too. Only a job whose job.json names this path counts.
+    """
+    parent = checkout.parent.parent
+    record = parent / "factory" / "jobs" / checkout.name / "job.json"
+    if checkout.parent.name != ".worktrees" or not record.is_file():
+        return None
+    try:
+        worktree = json.loads(record.read_text()).get("worktree")
+    except ValueError:
+        return None
+    return parent if worktree and Path(worktree).resolve() == checkout else None
 
 
 def run(cmd, cwd=None, check=True, env=None):
