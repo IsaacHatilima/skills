@@ -351,6 +351,17 @@ class InstallTest(unittest.TestCase):
                       (self.project / ".claude/agents/builder.md").read_text())
         self.assertNotIn("Note:", out)
 
+    def test_a_boost_project_whose_claude_md_imports_agents_md_is_told_about_boost_s_copy(self):
+        self.boost_project()
+        (self.project / "AGENTS.md").write_text("# App\n")
+        out = self.install("laravel-rust-models", "--project", str(self.project)).stdout
+        self.assertIn("Claude reads them twice", out)
+        (self.project / "config").mkdir()
+        (self.project / "config" / "boost.php").write_text(
+            "<?php return ['agents' => ['claude_code' => ['guidelines_path' => 'AGENTS.md']]];\n")
+        out = self.install("laravel-rust-models", "--project", str(self.project)).stdout
+        self.assertNotIn("Claude reads them twice", out)
+
     def test_a_boost_project_with_an_earlier_install_is_told_to_remove_it(self):
         self.install("laravel-rust-models", "--project", str(self.project))
         self.boost_project()
