@@ -27,6 +27,7 @@ and ~/.claude/CLAUDE.md for your account.
   <root>/.ai/skills/<group>-<name>/       each skill you pick, such as laravel-rust-models
   <root>/.ai/skills/quality-<name>/       each quality skill, with a Laravel skill or the factory
   <root>/.ai/skills/catalog.md            the catalog the factory resolves skills from
+  <root>/.ai/skills/<group>/index.md      a group's index, with each installed group that has one
   <root>/.ai/skills/factory/              the factory: AGENT.md, bin/, templates/, references/
   <root>/.claude/skills/factory/SKILL.md  a pointer that makes /factory a Claude Code command
   <root>/.agents/skills/factory/SKILL.md  a pointer that makes $factory a Codex skill
@@ -368,6 +369,12 @@ def quality(skills, factory):
     return []
 
 
+def group_indexes(skills, factory):
+    """Groups whose index.md ships: those the selection installs skills from, quality included, that have one."""
+    groups = {group for group, _ in skills} | ({QUALITY} if quality(skills, factory) else set())
+    return [group for group in sorted(groups) if (SKILLS / group / "index.md").is_file()]
+
+
 def plan(root, hosts, skills, factory, user):
     """Every file to write: {absolute path: (bytes, executable)}."""
     files = {}
@@ -379,6 +386,8 @@ def plan(root, hosts, skills, factory, user):
     chosen = [entry for group, name in skills for entry in skill_files([name], group)]
     for folder, rel, data in chosen + skill_files(quality(skills, factory), QUALITY):
         files[root / SKILLS_HOME / folder / rel] = (data, False)
+    for group in group_indexes(skills, factory):
+        files[root / SKILLS_HOME / group / "index.md"] = ((SKILLS / group / "index.md").read_bytes(), False)
     return files
 
 

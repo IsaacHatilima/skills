@@ -55,6 +55,9 @@ def make_source(dest):
     (archived / "SKILL.md").write_text("---\nname: actions\ndescription: Use when archived.\n---\n")
     groups = [("laravel-rust", FIXTURE), ("laravel-php", PHP), ("planning", PLANNING), ("knowledge", KNOWLEDGE),
               ("quality", QUALITY)]
+    for group in ("laravel-rust", "quality"):
+        (dest / "skills" / group).mkdir(parents=True)
+        (dest / "skills" / group / "index.md").write_text(f"# {group} index\n")
     for group, name, (description, extra) in [(g, n, v) for g, skills in groups for n, v in skills.items()]:
         skill = dest / "skills" / group / name
         skill.mkdir(parents=True)
@@ -119,6 +122,20 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(claude_frontmatter(self.skills / "laravel-php-models/SKILL.md")["name"], "laravel-php-models")
         self.assertIn("Skills: laravel-php-controllers, laravel-php-models.", out)
         self.assertIn("Quality skills: quality-review.", out)
+
+    def test_each_installed_group_s_index_ships_beside_its_skills(self):
+        self.install("laravel-rust-models", "--project", str(self.project))
+        self.assertEqual((self.skills / "laravel-rust/index.md").read_text(), "# laravel-rust index\n")
+        self.assertEqual((self.skills / "quality/index.md").read_text(), "# quality index\n")
+        self.assertEqual(self.installed(), {"laravel-rust-models", "quality-review"})
+        self.assertNotIn("| `laravel-rust` |", (self.project / "AGENTS.md").read_text())
+
+    def test_groups_without_an_index_or_not_installed_ship_none(self):
+        self.install("planning-brainstorming", "laravel-php-models", "--project", str(self.project))
+        self.assertFalse((self.skills / "planning").exists())
+        self.assertFalse((self.skills / "laravel-php").exists())
+        self.assertFalse((self.skills / "laravel-rust").exists())
+        self.assertTrue((self.skills / "quality/index.md").is_file())
 
     def test_a_bare_name_two_groups_share_needs_its_group(self):
         res = self.install("models", "--project", str(self.project), check=False)
