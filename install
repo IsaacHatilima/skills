@@ -454,15 +454,32 @@ def installed_skills(root, files, user):
     return out
 
 
+def example_ids(skills):
+    """[(group, name)] to show the id-to-folder mapping with, taken from the installed skills: one from the
+    first group in checklist order that has any (its `models` when it has one), and a quality skill after it
+    (`review` when installed) when quality skills are installed too."""
+    def pick(group, preferred):
+        names = sorted(key[len(group) + 1:] for key in skills if key.startswith(f"{group}-"))
+        return (group, preferred if preferred in names else names[0]) if names else None
+    first = next(filter(None, (pick(group, "models") for group in GROUPS)), None)
+    quality_example = pick(QUALITY, "review")
+    return [example for example in (first, quality_example) if example]
+
+
 def skills_block(skills, where, factory):
     when = lambda text: re.sub(r"^use when\s+", "", text, flags=re.I).replace("|", "/")  # noqa: E731
     rows = [f"| `{name}` | {when(description)} |" for name, description in skills.items()]
+    ids = [(f"{group}/{name}", native(name, group)) for group, name in example_ids(skills)]
+    mapping = "maps a skill id, `<group>/<name>`, to its folder, `<group>-<name>`"
+    if ids:
+        mapping = f"maps a skill id such as `{ids[0][0]}` to its folder, `{ids[0][1]}`"
+        if len(ids) > 1:
+            mapping += f" (and `{ids[1][0]}` to `{ids[1][1]}`)"
     lines = [
         BLOCK_START, "## Installed skills", "",
         f"Agent skills live in `{where}/`, one folder per skill with a `SKILL.md`. Before work that a skill "
         f"covers, read its `SKILL.md` in full and follow it; these instructions win where they differ. "
-        f"`{where}/catalog.md` indexes them and maps a skill id such as `{STACK}/models` to its folder, "
-        f"`{STACK}-models` (and `{QUALITY}/review` to `{QUALITY}-review`); a skill that names another one by "
+        f"`{where}/catalog.md` indexes them and {mapping}; a skill that names another one by "
         f"its bare name means the same group.", "",
     ]
     if rows:
