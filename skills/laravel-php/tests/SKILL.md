@@ -32,7 +32,7 @@ Applies to: `tests/**`, `phpunit.xml*`, `playwright.config.*`.
 
 ## Examples
 
-`tests/Unit/Data/Users/CreateUserDataTest.php` covers the factory's normalisation. The request is never sent, so the global middleware doesn't run and the password keeps its spaces:
+`tests/Unit/Data/Users/CreateUserDataTest.php` covers the factory's normalisation. The request is never sent, so the global middleware doesn't run: the factory's own trimming is what's tested, and the password keeps its spaces:
 
 ```php
 <?php
@@ -52,6 +52,22 @@ test('names are title-cased, emails lowercased, and passwords kept as typed', fu
     expect($data->name)->toBe("Jack O'neil")
         ->and($data->email)->toBe('jack@example.com')
         ->and($data->phoneNumber)->toBeNull()
+        ->and($data->password)->toBe(' secret password ');
+});
+
+test('surrounding whitespace is stripped from every field except the password', function () {
+    $request = CreateUserRequest::create('/users', 'POST', [
+        'name' => "  jack o'neil ",
+        'email' => ' Jack@Example.COM ',
+        'phone_number' => ' +1 555 0100 ',
+        'password' => ' secret password ',
+    ]);
+
+    $data = CreateUserData::fromRequest($request);
+
+    expect($data->name)->toBe("Jack O'neil")
+        ->and($data->email)->toBe('jack@example.com')
+        ->and($data->phoneNumber)->toBe('+1 555 0100')
         ->and($data->password)->toBe(' secret password ');
 });
 ```

@@ -19,7 +19,7 @@ Applies to: `app/Data/**`. Uses `spatie/laravel-data`; if it's missing, install 
 
 ## Input normalisation
 
-Laravel's global `TrimStrings` and `ConvertEmptyStringsToNull` middleware have already trimmed every string except `password`, `password_confirmation` and `current_password`, and turned blank strings into `null`. They're in Laravel's default global stack, and the starter's `bootstrap/app.php` keeps them. Never `trim()` by hand, and never remove them.
+The Data factory trims every string field itself, before any change of letter case, except passwords and other opaque secrets, which pass through untouched. Laravel's global `TrimStrings` and `ConvertEmptyStringsToNull` middleware already trim HTTP input and turn blank strings into `null`, but a job, a command, a test, or an app that removed the middleware calls the same factory, so its normalisation can't depend on the caller. Keep the middleware too; it's the reason a blank optional field arrives as `null` and `filled()` reports it missing.
 
 The Data factory gives each field the letter case its kind needs. Decide the kind from what the field holds, not only from its name: a `name` on a person, pet or city is a name, and a `title` on a todo is sentence text.
 
@@ -29,13 +29,14 @@ The Data factory gives each field the letter case its kind needs. Decide the kin
 | Each word capitalised, the rest as typed | Job titles, street addresses, book and film titles | `Str::ucwords()`: `"senior DevOps engineer"` becomes `"Senior DevOps Engineer"` | `self::words()` |
 | Titles and sentence text | Todo, note and post titles, bodies, descriptions | `Str::ucfirst()`: `"clean the house"` becomes `"Clean the house"` | `self::sentence()` |
 | Emails, usernames and codes | | `Str::lower()`, so the `unique` check and the stored value agree | `self::identifier()` |
-| Never transformed | Passwords, slugs, URLs, tokens, phone numbers, and any field the user exempts | As typed (trimmed, except passwords) | `->value()` |
+| Trimmed, otherwise as typed | Slugs, URLs, tokens, phone numbers, and any field the user exempts from letter case | Trimmed only | `->trim()->value()` |
+| Never transformed | Passwords and other opaque secrets | Exactly as typed, never trimmed | `->value()` |
 
 - `Str::title()` lowercases the rest of each word and starts a word after a hyphen, so `"mary-jane smith"` becomes `"Mary-Jane Smith"`. Correctly typed names change too: `"McDonald"` becomes `"Mcdonald"`, `"Ludwig van Beethoven"` becomes `"Ludwig Van Beethoven"`, `"da Silva"` becomes `"Da Silva"`, and `"ÉLODIE"` becomes `"Élodie"`. This is the agreed trade-off for names, as in the Laravel Rust skills: names are stored consistently, at the cost of internal capitals and lowercase particles.
 - `Str::ucwords()` capitalises each word's first letter and keeps the rest as typed, so it keeps `"DevOps"` where `Str::title()` gives `"Devops"`. It splits only on whitespace (`"mary-jane"` becomes `"Mary-jane"`) and leaves `"ÉLODIE"` as typed, which is why names use `Str::title()`.
 - `Str::ucfirst()` changes only the first character: `"clean the HOUSE"` keeps `"HOUSE"`, `"iPhone case"` becomes `"IPhone case"`, and `"3 eggs"` stays as typed. Never use `Str::title()` on sentence text, which would give `"Clean The House"`.
 
-Each transform lives once, in the `NormalizesInput` trait in `app/Data/Concerns/`, one method per kind; every Data class uses it, so no `fromRequest()` repeats one. laravel-data's casts (`#[WithCast]`) run only through `Data::from()`, which these factories don't use, so they can't hold this.
+Each transform lives once, in the `NormalizesInput` trait in `app/Data/Concerns/`, one method per kind, and each method trims first; every Data class uses it, so no `fromRequest()` repeats one. laravel-data's casts (`#[WithCast]`) run only through `Data::from()`, which these factories don't use, so they can't hold this.
 
 `app/Data/Concerns/NormalizesInput.php`:
 
@@ -52,22 +53,22 @@ trait NormalizesInput
 {
     protected static function name(Stringable $value): string
     {
-        return $value->title()->value();
+        return $value->trim()->title()->value();
     }
 
     protected static function words(Stringable $value): string
     {
-        return $value->ucwords()->value();
+        return $value->trim()->ucwords()->value();
     }
 
     protected static function sentence(Stringable $value): string
     {
-        return $value->ucfirst()->value();
+        return $value->trim()->ucfirst()->value();
     }
 
     protected static function identifier(Stringable $value): string
     {
-        return $value->lower()->value();
+        return $value->trim()->lower()->value();
     }
 }
 ```
@@ -109,14 +110,14 @@ final class CreateUserData extends Data
         return new self(
             name: self::name($request->string('name')),
             email: self::identifier($request->string('email')),
-            phoneNumber: $request->filled('phone_number') ? $request->string('phone_number')->value() : null,
+            phoneNumber: $request->filled('phone_number') ? $request->string('phone_number')->trim()->value() : null,
             password: $request->string('password')->value(),
         );
     }
 }
 ```
 
-`ConvertEmptyStringsToNull` has already turned a blank phone number into `null`, which `filled()` reports as missing. A phone number is kept as typed.
+`filled()` reports a blank or whitespace-only phone number as missing, so it becomes `null` whether or not the middleware ran. A phone number is trimmed and otherwise kept as typed, and the password isn't trimmed.
 
 `app/Data/Users/UpdateUserData.php` is the one update contract for the `users` table:
 
@@ -186,7 +187,8 @@ final class UserResource extends Resource
 
 Tests cover:
 - each field's normalisation: a name title-cased, a title or sentence with its first letter uppercased, an email lowercased, and a blank optional field as `null`;
+- surrounding whitespace stripped from every field except the password, with the request built directly so no middleware runs;
 - ignored extra fields;
-- passwords passed through untouched;
+- passwords passed through untouched, spaces included;
 - omitted versus `null` on partial updates;
 - building a Resource runs no queries.
