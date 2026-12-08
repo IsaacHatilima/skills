@@ -1,19 +1,19 @@
 ---
 name: thermo-nuclear-review
-description: Use when reviewing or finishing a change with an extremely strict maintainability bar - abstraction quality, files pushed past 1,000 lines, ad-hoc branching and spaghetti growth, wrong-layer logic, casts and optionality that hide the real contract, and missed "code judo" restructurings that would make the change dramatically simpler.
+description: Use when reviewing a change with an extremely strict maintainability bar - abstraction quality, files pushed past 1,000 lines, ad-hoc branching and spaghetti growth, wrong-layer logic, casts and optionality that hide the real contract, and missed "code judo" restructurings that would make the change dramatically simpler.
 ---
 
 # Thermo-nuclear review
 
-Applies to: reviewing a change for implementation quality, maintainability, abstraction quality and codebase health, and finishing your own change so it survives that review. Use `review` for what counts as evidence and how to write a finding, `simplicity` for line-level clarity, and the stack skills for where code belongs. Project guidance (`AGENTS.md`, `CLAUDE.md`, linters) wins over these defaults, including its own file-size limit when it sets one.
+Applies to: reviewing a change for implementation quality, maintainability, abstraction quality and codebase health. Use `review` for what counts as evidence and how to write a finding, `simplicity` for line-level clarity, and the stack skills for where code belongs. Project guidance (`AGENTS.md`, `CLAUDE.md`, linters) wins over these defaults, including its own file-size limit when it sets one.
 
 ## The layering is fixed
 
-Layers that project guidance or a selected stack skill prescribes are the architecture, not indirection to delete. JavaScript and TypeScript apps always use domain-driver (`javascript/domain-driver`): one file per action in every layer, a controller, route handler or server function that validates input and calls one service, a service that calls repositories, repositories that only query, per-action hooks, and containers that compose components. So:
+Layers that project guidance or a selected stack skill prescribes are the architecture, not indirection to delete. A Laravel Rust app whose `AGENTS.md` has the `domain-driver` block uses the domain-driven feature layout (`laravel-rust/architecture`): each feature is a folder with `handler.rs`, a `policy.rs`, one validation struct per handler in `validation/<op>_validation.rs`, and one action per handler in `actions/<op>_action.rs`, even when the struct is empty or the action only returns the bound model. Handlers never query; actions do. Login and register keep, rewrite or delete their generated files as `laravel-rust/handlers` lists. So:
 
-- Never flag those files as thin wrappers, pass-through helpers or file sprawl, or ask to merge actions into one class, inline a repository, or skip a layer.
-- Judge what's inside each layer: a controller holding a business rule, a service running queries, or a repository making decisions is the finding.
-- Look for the code-judo move within that shape: a new bespoke action (`make:action`) instead of a branch inside List or Show, a missing schema that would delete defensive checks, or logic moved to the layer that owns it.
+- Never flag those files as thin wrappers, pass-through helpers or file sprawl, or ask to merge actions into one module, inline an action into its handler, or skip a layer.
+- Judge what's inside each layer: a handler that queries or holds a business rule, a validation struct that writes, or an action that reads the session is the finding.
+- Look for the code-judo move within that shape: a new resource (`published_posts::store`) instead of a branch inside `update`, a value enum or input type that would delete defensive checks, or logic moved to the layer that owns it, such as a policy instead of an `if` in the handler.
 
 Above all, be **ambitious** about code structure. Don't stop at local cleanup. Actively search for "code judo" moves: restructurings that keep behaviour the same while making the implementation dramatically simpler, smaller, more direct and more elegant.
 
@@ -37,11 +37,11 @@ Above all, be **ambitious** about code structure. Don't stop at local cleanup. A
 
 4. **Prefer direct, boring, maintainable code over hacky or magical code.** Brittle, ad-hoc or "magic" behaviour is a quality problem. Be skeptical of generic mechanisms that hide simple data-shape assumptions. Flag thin abstractions, identity wrappers and pass-through helpers that add indirection without clarity, other than the prescribed layers above.
 
-5. **Push on type and boundary cleanliness.** Question unnecessary optionality, `unknown`, `any`, `mixed`, or cast-heavy code where a clearer type boundary could exist. Prefer explicit typed models or shared contracts over loosely shaped objects. If a branch relies on a silent fallback to paper over an unclear invariant, make the boundary explicit instead. For TypeScript, `typescript/best-practices` has the concrete rules.
+5. **Push on type and boundary cleanliness.** Question unnecessary `Option`s, `serde_json::Value` or `HashMap<String, _>` where a typed struct belongs, `as` casts, `.unwrap()` on values whose invariant isn't stated, and in the frontend `any`, `unknown` or casts. Prefer explicit typed models, value enums and shared contracts over loosely shaped data. If a branch relies on a silent fallback to paper over an unclear invariant, make the boundary explicit instead. Page types must mirror what Rust serializes (`laravel-rust/frontend`).
 
 6. **Keep logic in the canonical layer and reuse existing helpers.** Call out feature logic leaking into shared paths and implementation details leaking through APIs. Prefer the codebase's canonical utilities over bespoke near-duplicates, and push code toward the package, service or module that owns the concept.
 
-7. **Treat needless sequential orchestration and non-atomic updates as design smells** when the cleaner structure is obvious. Independent work serialised for no reason, or related updates that can leave state half-applied, should be restructured. Don't chase micro-optimisations.
+7. **Treat needless sequential orchestration and non-atomic updates as design smells** when the cleaner structure is obvious. Independent work serialised for no reason, or related writes outside one `db::transaction`, should be restructured. Don't chase micro-optimisations.
 
 ## Questions for every meaningful change
 
@@ -62,7 +62,7 @@ Above all, be **ambitious** about code structure. Don't stop at local cleanup. A
 - New conditionals bolted onto unrelated paths; one-off booleans, nullable modes or flags that complicate control flow; narrow edge-case handling in the middle of an already busy function; "temporary" branching likely to become permanent.
 - Feature-specific logic leaking into general-purpose modules, or logic added in the wrong layer.
 - Generic "magic" handling that hides simple structure; thin wrappers and identity abstractions.
-- Unnecessary casts, `any`, `unknown` or optional parameters that muddy the contract.
+- Unnecessary casts, `Option`s, untyped JSON values, `any` or `unknown` that muddy the contract.
 - Copy-pasted logic instead of an extracted helper; a bespoke helper where a canonical one exists.
 - Sequential async flow where independent work could run in parallel; partial updates that leave state less atomic than necessary.
 - Refactors that pass the tests but make the code less modular or less readable.
@@ -120,5 +120,3 @@ Be direct, serious and demanding; not rude, and never soften a major maintainabi
 ## When you're the author
 
 Before you hand a change to review, run this bar on your own diff: look for the code-judo move first, then the blockers above. Fixing them yourself is cheaper than a review round.
-
-Adapted from Cursor's [thermo-nuclear-code-quality-review](https://github.com/cursor/plugins/blob/main/cursor-team-kit/skills/thermo-nuclear-code-quality-review/SKILL.md) (MIT, see [LICENSE](LICENSE)).

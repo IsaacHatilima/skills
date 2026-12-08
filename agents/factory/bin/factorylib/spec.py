@@ -12,6 +12,8 @@ from .jobfiles import job_dir, text_section
 from .project import Refused, require
 
 SPEC_SECTIONS = ("Summary", "Project", "Skills", "Acceptance criteria", "Documentation")
+# Every job's index: the skills it marks Required go in every READY spec, for the roles it names.
+REQUIRED_INDEX = "quality/index.md"
 DOC_STATUSES = ("Shipped", "Not shipped")
 
 
@@ -26,7 +28,7 @@ def skills_status(text):
 
 
 def skill_rows(text):
-    """(skill id, resolved path) for each row of the spec's Skills table."""
+    """(skill id, resolved path, roles) for each row of the spec's Skills table."""
     rows = [line for line in (text_section(text, "Skills") or "").splitlines()
             if line.strip().startswith("|")]
     if not rows:
@@ -35,19 +37,46 @@ def skill_rows(text):
     if "resolved path" not in head:
         raise Refused("spec.md's Skills table has no `Resolved path` column")
     col = head.index("resolved path")
+    roles_col = head.index("roles") if "roles" in head else None
     out = []
     for row in rows[1:]:
         if re.fullmatch(r"\|[\s:|-]+\|", row.strip()):
             continue
         cells = _cells(row)
         path = cells[col].strip("` ") if col < len(cells) else ""
-        out.append((cells[0].strip("` "), path))
+        roles = cells[roles_col] if roles_col is not None and roles_col < len(cells) else ""
+        out.append((cells[0].strip("` "), path, roles))
+    return out
+
+
+def required_skills(job):
+    """[(skill id, roles)] for each row the installed quality index marks Required, in its order.
+
+    The index sits beside the job's catalog; without one, nothing is required.
+    """
+    index = Path(job["skills"]["catalog"]).parent / REQUIRED_INDEX
+    if not index.is_file():
+        return []
+    head, out = None, []
+    for line in index.read_text().splitlines():
+        if not line.strip().startswith("|") or re.fullmatch(r"\|[\s:|-]+\|", line.strip()):
+            continue
+        cells = _cells(line)
+        names = [c.lower() for c in cells]
+        if {"skill id", "roles", "required"} <= set(names):
+            head = names
+            continue
+        if head is None or len(cells) < len(head):
+            continue
+        row = dict(zip(head, cells))
+        if row["required"].strip("` ").lower() == "yes":
+            out.append((row["skill id"].strip("` "), re.findall(r"[a-z][a-z-]+", row["roles"])))
     return out
 
 
 def missing_skills(text):
     missing = []
-    for skill, path in skill_rows(text):
+    for skill, path, _ in skill_rows(text):
         readable = path and "unavailable" not in path.lower() and Path(path).expanduser().is_file()
         if not readable:
             missing.append(f"{skill} ({path or 'no path'})")
@@ -78,6 +107,13 @@ def check_spec(job, want):
         require(text_section(text, "Blocked"), "a BLOCKED spec.md needs a ## Blocked section")
         return
     doc_page(text)
+    assigned = {}
+    for skill, _, roles in skill_rows(text):
+        assigned.setdefault(skill, set()).update(re.findall(r"[a-z][a-z-]+", roles))
+    unassigned = [f"{skill} for {role}" for skill, roles in required_skills(job) for role in roles
+                  if role not in assigned.get(skill, set())]
+    require(not unassigned, f"spec.md's Skills table must assign every skill {REQUIRED_INDEX} marks Required: "
+            "missing " + ", ".join(unassigned) + ". If one isn't installed, the spec is BLOCKED.")
     missing = missing_skills(text)
     require(not missing, f"spec.md selects skills that can't be read: {'; '.join(missing)}")
 

@@ -209,6 +209,14 @@ Historical branch verification, not a claim about deployment or every later impl
         self.assertIn("code-r1-1", (s.worktree(job_id) / lesson).read_text())
         self.assertNotEqual(taught, reviewed)
 
+    def test_lesson_paths_relative_to_the_knowledge_root_are_accepted(self):
+        s = self.s
+        job_id, reviewed, _ = self.second_review(verdict="CHANGES")
+        s.job("advance", job_id, "teach")
+        lesson, _ = self.record_lesson(job_id, reviewed)
+        self.report(job_id, reviewed, status="RECORDED", lessons=lesson.removeprefix("Knowledge/"))
+        s.job("advance", job_id, "build")
+
     def test_one_round_batches_multiple_confirmed_fixes(self):
         s = self.s
         job_id, reviewed, resolution = self.second_review()
@@ -285,11 +293,23 @@ Historical branch verification, not a claim about deployment or every later impl
         path.write_text(path.read_text().replace("VERDICT: CHANGES", "VERDICT: PASS", 1))
         self.refused(job_id, "teach")
 
-    def test_missing_learning_skill_cannot_start_the_teacher(self):
+    def test_without_a_learning_skill_the_teacher_is_skipped(self):
         job_id, _, _ = self.second_review()
         self.s.learning_skill_path.unlink()
         self.refused(job_id, "teach")
-        self.assertEqual(self.s.job_json(job_id)["stage"], "review")
+        self.s.job("advance", job_id, "document")
+        job = self.s.job_json(job_id)
+        self.assertEqual((job["stage"], job["outcome"]), ("document", "reviews passed"))
+        self.assertEqual(job["untaught_findings"], ["code-r1-1"])
+        self.assertIsNone(job["teaching"])
+        self.assertIn("Learning skill: none installed, so skip lessons.", self.s.job("header", job_id).stdout)
+
+    def test_without_a_learning_skill_resolutions_are_still_validated(self):
+        job_id, _, _ = self.second_review()
+        self.s.learning_skill_path.unlink()
+        path = self.s.job_dir(job_id) / "round-2/resolutions-code.json"
+        path.write_text(path.read_text().replace('"fixed"', '"repaired"'))
+        self.refused(job_id, "document")
 
     def test_teacher_cannot_change_application_code_or_feature_documentation(self):
         s = self.s

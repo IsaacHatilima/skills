@@ -15,9 +15,9 @@ class CommandsTest(unittest.TestCase):
     def tearDown(self):
         self.s.cleanup()
 
-    def transcript(self, job_id, entries):
+    def transcript(self, job_id, entries, session="session-1"):
         project = re.sub(r"[^A-Za-z0-9]", "-", str(self.s.repo))
-        path = self.s.tmp / "claude" / "projects" / project / "session-1" / "subagents" / "agent-1.jsonl"
+        path = self.s.tmp / "claude" / "projects" / project / session / "subagents" / "agent-1.jsonl"
         path.parent.mkdir(parents=True)
         header = self.s.job("header", job_id).stdout.strip()
         lines = [{"message": {"content": [{"type": "text", "text": header + " Build round 1."}]}}] + entries
@@ -37,14 +37,60 @@ class CommandsTest(unittest.TestCase):
         # 1M input $4 + 0.1M output $2 + 1M cache read $0.20 + 1M 5m cache write $5, counted once per message id.
         self.assertEqual(self.s.job_json(job_id)["cost_usd"], 11.2)
 
-    def rollout(self, name, mentions, *, cwd=None, parent="orchestrator", model="gpt-test"):
-        """A Codex session log; `mentions` maps job ids to how often its commands name their folders."""
+    def test_cost_ignores_an_earlier_job_with_the_same_id(self):
+        s = self.s
+        job_id = s.start_job()
+        started = s.job_json(job_id)["started"]
+        usage = {"input_tokens": 1_000_000, "output_tokens": 0}
+        # Job ids restart at 001 when factory/jobs/ is cleared: the old run's transcript names the same folder.
+        self.transcript(job_id, [{"type": "assistant", "timestamp": "2020-01-01T00:00:00.000Z",
+                                  "message": {"id": "old", "model": "claude-opus-5-5", "usage": usage}}],
+                        session="old-run")
+        self.transcript(job_id, [
+            {"type": "assistant", "timestamp": "2020-01-01T00:00:01.000Z",
+             "message": {"id": "resumed-old", "model": "claude-opus-5-5", "usage": usage}},
+            {"type": "assistant", "timestamp": started[:19] + ".500Z",
+             "message": {"id": "new", "model": "claude-opus-5-5", "usage": usage}},
+        ], session="this-run")
+        s.job("sync", job_id)
+        # Only the message from the job's start on: 1M input at $4.
+        self.assertEqual((s.job_json(job_id)["cost_usd"], s.job_json(job_id)["tokens"]), (4.0, 1_000_000))
+
+    def test_codex_cost_counts_only_usage_since_the_job_started(self):
+        s = self.s
+        job_id = s.start_job()
+        path = s.repo / "factory" / "config.json"
+        config = json.loads(path.read_text())
+        config["prices_usd_per_mtok"]["gpt-test"] = {"input": 2.0, "output": 10.0, "cache_read": 0.5}
+        path.write_text(json.dumps(config))
+        self.rollout("builder", {job_id: 2})
+        rollout = next((s.tmp / "codex" / "sessions").glob("*/*/*/rollout-builder.jsonl"))
+        lines = [json.loads(line) for line in rollout.read_text().splitlines()]
+        # Usage the session had before the job started is subtracted from its later cumulative total.
+        early = {"type": "event_msg", "timestamp": "2020-01-01T00:00:00.000Z", "payload": {
+            "type": "token_count", "info": {"total_token_usage": {
+                "input_tokens": 500_000, "cached_input_tokens": 600_000, "output_tokens": 0, "total_tokens": 500_000}}}}
+        rollout.write_text("\n".join(json.dumps(line) for line in [*lines[:2], early, *lines[2:]]) + "\n")
+        s.job("sync", job_id)
+        # 0.5M input, all uncached, $1.00 + 0.1M output $1.00.
+        self.assertEqual((s.job_json(job_id)["cost_usd"], s.job_json(job_id)["tokens"]), (2.0, 600_000))
+
+    def rollout(self, name, mentions, *, cwd=None, parent="orchestrator", model="gpt-test", forked_model=None):
+        """A Codex session log; `mentions` maps job ids to how often its commands name their folders.
+
+        `forked_model` puts the parent's history first, as Codex does for a subagent it forks.
+        """
         day = self.s.job_json(next(iter(mentions)))["started"][:10].replace("-", "/")
         path = self.s.tmp / "codex" / "sessions" / day / f"rollout-{name}.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         meta = {"id": name, "cwd": str(cwd or self.s.repo), **({"parent_thread_id": parent} if parent else {})}
-        lines = [{"type": "session_meta", "payload": meta},
-                 {"type": "turn_context", "payload": {"model": model}},
+        lines = [{"type": "session_meta", "payload": meta}]
+        if forked_model:
+            lines += [{"type": "session_meta", "payload": {"id": parent, "cwd": str(self.s.repo)}},
+                      {"type": "event_msg", "payload": {"type": "task_started"}},
+                      {"type": "turn_context", "payload": {"model": forked_model}},
+                      {"type": "event_msg", "payload": {"type": "task_started"}}]
+        lines += [{"type": "turn_context", "payload": {"model": model, "effort": "high"}},
                  {"type": "response_item", "payload": {"type": "agent_message",
                                                        "content": [{"type": "encrypted_content"}]}}]
         for job_id, count in mentions.items():
@@ -81,7 +127,33 @@ class CommandsTest(unittest.TestCase):
         # one whose path starts with this one's, don't count.
         self.assertEqual((s.job_json(job_id)["cost_usd"], s.job_json(job_id)["tokens"]), (2.1, 2_200_000))
         self.assertEqual((s.job_json(other)["cost_usd"], s.job_json(other)["tokens"]), (2.1, 1_100_000))
-        self.assertRegex(s.job("summary", job_id).stdout, rf"{job_id}.*\$2\.10\s+2\.2M")
+        # gpt-unknown has no price, so the cost is partial, not complete.
+        out = s.job("summary", job_id).stdout
+        self.assertRegex(out, rf"{job_id}.*\$2\.10\+\?\s+2\.2M")
+        self.assertIn("unpriced: gpt-unknown; add them to prices_usd_per_mtok", out)
+        self.assertEqual(s.job_json(job_id)["unpriced_models"], ["gpt-unknown"])
+
+    def test_a_job_on_unpriced_models_shows_unpriced_not_free(self):
+        s = self.s
+        job_id = s.start_job()
+        self.rollout("builder", {job_id: 2}, model="gpt-6-sol")
+        out = s.job("summary", job_id).stdout
+        self.assertRegex(out, rf"{job_id}.*\bunpriced\s+1\.1M")
+        self.assertIn("total unpriced API-equivalent", out)
+        self.assertNotIn("$0.00", out)
+
+    def test_a_forked_codex_subagent_counts_under_its_own_model(self):
+        s = self.s
+        job_id = s.start_job()
+        path = s.repo / "factory" / "config.json"
+        config = json.loads(path.read_text())
+        config["prices_usd_per_mtok"]["gpt-test"] = {"input": 2.0, "output": 10.0, "cache_read": 0.5}
+        config["prices_usd_per_mtok"]["gpt-parent"] = {"input": 20.0, "output": 100.0, "cache_read": 5.0}
+        path.write_text(json.dumps(config))
+        self.rollout("intake", {job_id: 2}, forked_model="gpt-parent")
+        s.job("sync", job_id)
+        # Priced as gpt-test, the child's own model ($2.10), not the inherited gpt-parent ($21.00).
+        self.assertEqual((s.job_json(job_id)["cost_usd"], s.job_json(job_id)["tokens"]), (2.1, 1_100_000))
 
     def test_summary_lists_stage_docs_and_cost(self):
         job_id = self.s.start_job()
@@ -97,8 +169,6 @@ class CommandsTest(unittest.TestCase):
         job_id = s.start_job()
         s.to_review(job_id)
         s.review(job_id, verdict="CHANGES")
-        res = s.job("reject", job_id, input="Not now.\n", check=False)
-        self.assertIn("not queued, needs-info or needs-human", res.stderr)
         s.job("advance", job_id, "document")
         s.document(job_id, status="Not shipped")
         s.job("advance", job_id, "needs-human")
@@ -109,6 +179,69 @@ class CommandsTest(unittest.TestCase):
         self.assert_no_issue_calls()
         self.assertEqual(s.job_json(job_id)["stage"], "rejected")
         self.assertFalse(s.worktree(job_id).exists())
+
+    def test_an_active_job_without_commits_is_retired_completely(self):
+        s = self.s
+        job_id = s.create()
+        s.intake(job_id)
+        s.route(job_id)
+        s.job("advance", job_id, "spec")
+        out = s.job("reject", job_id, input="Wrong project.\n").stdout
+        self.assertNotIn("kept", out)
+        self.assertEqual(s.job_json(job_id)["stage"], "rejected")
+        self.assertFalse(s.worktree(job_id).exists())
+        self.assertEqual(s.git("branch", "--list", f"factory/{job_id}"), "")
+        self.assertIn("while the job was spec", (s.job_dir(job_id) / "rejection.md").read_text())
+
+    def test_an_active_job_with_commits_keeps_its_branch(self):
+        s = self.s
+        job_id = s.start_job()
+        s.build(job_id)
+        out = s.job("reject", job_id, input="Not now.\n").stdout
+        self.assertIn(f"kept factory/{job_id}: it has commits main doesn't", out)
+        self.assertFalse(s.worktree(job_id).exists())
+        self.assertNotEqual(s.git("branch", "--list", f"factory/{job_id}"), "")
+        self.assertEqual(s.gh_state()["prs"]["100"]["state"], "CLOSED")
+
+    def test_a_branch_the_base_already_has_is_deleted(self):
+        s = self.s
+        job_id = s.start_job()
+        s.build(job_id)
+        s.git("merge", "--ff-only", f"factory/{job_id}")
+        s.git("push", "origin", "main")
+        out = s.job("reject", job_id, input="Already in main.\n").stdout
+        self.assertNotIn("kept", out)
+        self.assertEqual(s.git("branch", "--list", f"factory/{job_id}"), "")
+
+    def test_uncommitted_work_needs_force_to_discard(self):
+        s = self.s
+        job_id = s.start_job()
+        (s.worktree(job_id) / "draft.txt").write_text("half done\n")
+        res = s.job("reject", job_id, input="Not now.\n", check=False)
+        self.assertIn("has uncommitted changes", res.stderr)
+        self.assertEqual(s.job_json(job_id)["stage"], "build")
+        self.assertFalse((s.job_dir(job_id) / "rejection.md").exists())
+        s.job("reject", job_id, "--force", input="Not now.\n")
+        self.assertEqual(s.job_json(job_id)["stage"], "rejected")
+        self.assertFalse(s.worktree(job_id).exists())
+
+    def test_a_finished_job_cannot_be_rejected(self):
+        s = self.s
+        job_id = s.create(start=False)
+        s.job("reject", job_id, input="Not now.\n")
+        res = s.job("reject", job_id, input="Again.\n", check=False)
+        self.assertIn("is already rejected", res.stderr)
+
+    def test_an_unfinished_job_follows_a_moved_skill_install(self):
+        s = self.s
+        job_id = s.start_job()
+        old = s.repo / ".ai" / "skills"
+        new = s.repo / ".skills"
+        old.rename(new)
+        s.setup_factory(skills={"catalog": ".skills/catalog.md"})
+        header = s.job("header", job_id, "builder").stdout
+        self.assertIn(f"Skill catalog: {new.resolve() / 'catalog.md'}.", header)
+        self.assertEqual(s.job_json(job_id)["skills"]["catalog"], str(new.resolve() / "catalog.md"))
 
     def assert_no_issue_calls(self):
         calls = self.s.gh_state()["calls"]

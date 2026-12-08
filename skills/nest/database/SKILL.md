@@ -14,6 +14,11 @@ Use Drizzle with node-postgres. A project already on Prisma keeps Prisma: never 
 - Install `drizzle-orm` and `pg`, with `drizzle-kit` and `@types/pg` as dev dependencies.
 - A `@Global()` `DatabaseModule` provides a `pg` `Pool` built from validated config under a `PG_POOL` token, and `drizzle(pool, { schema })` under a `DRIZZLE` token. It ends the pool in `onApplicationShutdown`, after Nest has closed HTTP connections.
 - `src/database/database.tokens.ts` exports the tokens and three types: `Database` (`NodePgDatabase<typeof schema>`), `Transaction` (the callback argument of `Database['transaction']`), and `Executor` (`Database | Transaction`).
+- **drizzle-orm 1.0, and `@nestjs/drizzle`.** `drizzle()` no longer takes `schema`, and `@nestjs/drizzle` (`DrizzleModule.forRoot({ drizzle, connection })`, injected with `@InjectDrizzle()`) has no `schema` option either. The database type is declared by hand and isn't checked against the module, so declare it once in `src/database/database.ts`:
+  - without relational queries, `type Database = NodePgDatabase` (from `drizzle-orm/node-postgres`), which has the `select`, `insert`, `update` and `delete` builders but no `db.query`;
+  - with them, `src/database/relations.ts` exports `relations = defineRelations(schema, (r) => ({ … }))`, the module gets it as `DrizzleModule.forRoot({ drizzle, connection, relations })`, and `type Database = NodePgDatabase<typeof relations>`, so `db.query.projects.findFirst({ where: { id, ownerId }, columns, with })` is typed.
+
+  `Transaction` and `Executor` derive from `Database` as above. Repositories inject `@InjectDrizzle() private readonly db: Database` instead of `@Inject(DRIZZLE)`.
 - Repositories inject `@Inject(DRIZZLE) private readonly db: Database`. Nothing else injects the database.
 
 ## Schema

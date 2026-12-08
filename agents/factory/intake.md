@@ -43,7 +43,7 @@ SURFACES: ui, security | ui | security | none
 RESCOPED: yes | no
 
 ## Summary
-- 3 to 5 short bullets: what happened in this step and why
+- 3 to 5 short bullets a human can skim on the dashboard: the decision and why
 
 ## Scope
 For ACCEPT: what will be built, in a few lines, and what is left out. This is
@@ -70,12 +70,10 @@ For NEEDS-INFO only, one numbered question per decision:
 
 - The four header lines come first, then a blank line. Write `RISK`, `SURFACES` and `RESCOPED` on every decision; for NEEDS-INFO and REJECT, write your best guess.
 
-- `## Summary` comes right after the header: 3 to 5 short bullets a human can skim on the dashboard. The detail goes in the sections below it.
-
 - `RESCOPED: yes` when your Scope differs from what the request asked for in either direction: a slice left out, or anything added, such as an extra restriction, a rename or an edge case the request doesn't mention. Every reviewer enforces what you add, so add only what the request needs to work. Operator comments and project guidance limit how the work is done; they never add work to it.
 
 - An `Interpretation:` records a choice between readings the author could reasonably want either way, such as whether a search also matches descriptions. The plain meaning of the request's words, such as newest first meaning most recently created, isn't one: leave it to the spec. An `Interpretation:` is a product decision you made for the author. The spec carries it into Assumptions marked (product), so a person sees it before the job merges. A `Contract:` reading is not: the spec carries it unmarked, and the reviewers check it against the request.
 
-- The orchestrator shows blocking questions to the user and records their answers locally. Write the report plainly and politely; never post to an external task service.
+- The orchestrator shows your questions to the user and records their answers locally. Write plainly and politely; never post to an external task service.
 
 When you're done, reply with one line: the `DECISION:` line from intake.md.

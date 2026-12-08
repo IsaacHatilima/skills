@@ -1,0 +1,419 @@
+---
+name: frontend
+description: "Use when adding or changing Inertia React pages in a Laravel Rust app: where a page lives, TypeScript types for its props, links and URLs, forms, pagination, select options, flash messages, or shared components in resources/js."
+---
+
+# Frontend
+
+Applies to: `resources/js/**` and `resources/css/**`.
+
+This builds on the official `inertia-frontend` skill, which covers Tailwind v4, `<Link>`, `<Form>`, deferred props, SSR and the verification commands. Read `inertia.md` and "Rendering links with Inertia" in `pagination.md` in the installed docs. For client-side APIs, read the Inertia v3 docs, whose server examples are PHP.
+
+## Where pages live
+
+- `inertia::render("Blog/Index", ..)` renders `resources/js/pages/Blog/Index.tsx`, in the official PascalCase. The folder is the feature's name in PascalCase, not the entity's, as the official `Posts/Index` is named after the resource: `make:feature notes/Note` renders `"Notes/Index"` from `resources/js/pages/Notes/Index.tsx`. The files are named after the handlers: `Index.tsx`, `Show.tsx`, plus `Create.tsx` and `Edit.tsx` when the feature has those handlers.
+- A feature's own helpers sit beside its pages: `Blog/components/`, `Blog/hooks/` and `Blog/types/blog.ts`, the types file named after the feature in kebab-case (`Notes/types/notes.ts`, which exports `Note`). This is the domain-driven layout the project declares in `AGENTS.md`, and an addition to `inertia-frontend`, which keeps shared types in `resources/js/types/` and single-page types in the page file.
+- Once a second feature uses a component or hook, it moves to `resources/js/components/` or `resources/js/hooks/`, and a shared type moves to `resources/js/types/`.
+- Reuse what the skeleton already has: the UI primitives in `resources/js/components/ui/`, the hooks in `resources/js/hooks/`, and `cn` in `resources/js/lib/utils.ts`. Layouts go in `resources/js/layouts/`.
+- A page default-exports its component and declares `interface Props`. Other components are named exports, in kebab-case files (`pagination.tsx`), and hooks live in `use-*.ts` files, as the skeleton names them.
+- The page title comes from the server: the handler calls `head::merge(Head::new().title(..))`, and the skeleton's `serverHead: true` applies it (see `head.md`).
+
+## Types mirror what Rust serializes
+
+Write each page's types from the Rust values the handler passes, field for field:
+
+| Rust | TypeScript |
+|---|---|
+| A field name | The same snake_case name, unless the struct has `#[serde(rename_all = ..)]` |
+| `u64`, `i64`, `i32` | `number` |
+| `String`, `Timestamp` (RFC 3339 text) and `Decimal` (text, such as `"149.90"`) | `string` |
+| `Option<T>` | `T \| null` |
+| A value enum | A union of its serde names: `'newest' \| 'oldest'` |
+| A relation, such as `#[belongs_to] user` | An optional field, `user?: User`, because an unloaded relation is left out |
+| `with_count` | An optional count, `blogs_count?: number` |
+| `#[serde(skip)]` | Nothing. Never declare it |
+| `Paginator<T>` | `Paginator<T>`, read through `blogs.data` |
+
+- Prop names are exactly the keys in `props! { .. }`: `props! { blogs, sorts }` gives `blogs` and `sorts`.
+- Change the TypeScript type in the same change as the Rust struct or action result. `npm run types:check` can't see the Rust side, so feature tests assert the props (see `tests`).
+
+This is the types file `domain-driver make:feature blog/Blog -a` generates:
+
+```ts
+// resources/js/pages/Blog/types/blog.ts
+export interface Blog {
+    id: number;
+    user_id: number;
+    created_at: string;
+    updated_at: string;
+}
+
+export interface PaginatorLink {
+    url: string | null;
+    label: string;
+    page: number | null;
+    active: boolean;
+}
+
+export interface Paginator<T> {
+    data: T[];
+    current_page: number;
+    last_page: number;
+    per_page: number;
+    total: number;
+    from: number | null;
+    to: number | null;
+    links: PaginatorLink[];
+}
+```
+
+## Links and URLs
+
+- Laravel Rust has no Wayfinder and no client-side route helper. Link with `<Link>` from `@inertiajs/react`, writing a resource path the way `resource!` serves it: `/blog`, `` `/blog/${blog.id}` ``. The module name is the URL segment (see `handlers`).
+- Pass any URL the server has to build as a prop: signed URLs, `storage::temporary_url(..)`, and routes whose paths aren't plain resource paths, built with `route!(..)?` in the handler.
+- A link that changes data uses a method and renders a button: `<Link href={..} method="delete" as="button">`.
+- Query parameters go in `data`: `<Link href="/blog" data={{ sort: 'oldest' }} preserveState>`. The query struct drops values it doesn't recognise (see `validation`).
+
+## Forms
+
+- Use Inertia's `<Form action={..} method="patch">`, as `inertia-frontend` prefers. Each input's `name` is the input struct's field name (`title`, `published_at`), and its error is `errors.title`. Render each error directly under its own input, with `id="<field>-error"`, and link it from the input with `aria-describedby` and `aria-invalid` while the error is present, so screen readers announce it with the field. Never collect a field's error under another input. Disable the submit button while `processing`.
+- Validation runs on the server. A failed submission redirects back, and `<Form>` shows the errors and keeps the input. The browser's own checks (`required`, `maxLength`) are only a convenience.
+- Render enum choices from the options prop (`sorts.map((sort) => ..)` with `sort.value` and `sort.label`). Never hard-code the values or their wording (see `models`).
+- For JSON lookups without a page visit, such as search as you type, use `useHttp` from the installed `@inertiajs/react` against a JSON route. Debounce it. Cancelling an in-flight request rejects its promise, so treat a cancellation as expected and report only other failures.
+
+## Login and register pages
+
+The login and register features render `Login/Create` and `Register/Create`. Their generated `Index.tsx`, `Show.tsx` and `types/` are deleted (see "Login and register" in `handlers`). These forms post to literal paths, because the routes are written by hand.
+
+```tsx
+// resources/js/pages/Login/Create.tsx
+import { Form, Link } from '@inertiajs/react';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
+export default function Create() {
+    return (
+        <main className="mx-auto max-w-sm p-6">
+            <h1 className="text-2xl font-semibold">Log in</h1>
+            <Form action="/login" method="post" resetOnError={['password']} className="mt-6 space-y-4">
+                {({ errors, processing }) => (
+                    <>
+                        <div className="space-y-1">
+                            <Label htmlFor="email">Email</Label>
+                            <Input
+                                id="email"
+                                name="email"
+                                type="email"
+                                autoComplete="email"
+                                required
+                                autoFocus
+                                aria-invalid={!!errors.email}
+                                aria-describedby={errors.email ? 'email-error' : undefined}
+                            />
+                            {errors.email && (
+                                <p id="email-error" className="text-sm text-red-600">
+                                    {errors.email}
+                                </p>
+                            )}
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="password">Password</Label>
+                            <Input
+                                id="password"
+                                name="password"
+                                type="password"
+                                autoComplete="current-password"
+                                required
+                                aria-invalid={!!errors.password}
+                                aria-describedby={errors.password ? 'password-error' : undefined}
+                            />
+                            {errors.password && (
+                                <p id="password-error" className="text-sm text-red-600">
+                                    {errors.password}
+                                </p>
+                            )}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <input id="remember" name="remember" type="checkbox" className="size-4" />
+                            <Label htmlFor="remember">Remember me</Label>
+                        </div>
+                        <Button type="submit" disabled={processing} className="w-full">
+                            Log in
+                        </Button>
+                    </>
+                )}
+            </Form>
+            <p className="mt-4 text-sm">
+                No account? <Link href="/register">Register</Link>
+            </p>
+        </main>
+    );
+}
+```
+
+- "Remember me" is a native checkbox. It sends `on`, which the server reads as `true`, and a browser leaves it out when it's unchecked, so `remember` defaults to `false`.
+- `resetOnError` clears the password fields after a failed attempt, and keeps the email.
+- `Register/Create.tsx` follows the same pattern, posting to `/register`. Both password inputs use `autoComplete="new-password"`, and the confirmation shows its own mismatch error (see `validation`):
+
+```tsx
+// resources/js/pages/Register/Create.tsx
+import { Form, Link } from '@inertiajs/react';
+
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+
+export default function Create() {
+    return (
+        <main className="mx-auto max-w-sm p-6">
+            <h1 className="text-2xl font-semibold">Register</h1>
+            <Form
+                action="/register"
+                method="post"
+                resetOnError={['password', 'password_confirmation']}
+                className="mt-6 space-y-4"
+            >
+                {({ errors, processing }) => (
+                    <>
+                        <div className="space-y-1">
+                            <Label htmlFor="name">Name</Label>
+                            <Input
+                                id="name"
+                                name="name"
+                                autoComplete="name"
+                                required
+                                autoFocus
+                                aria-invalid={!!errors.name}
+                                aria-describedby={errors.name ? 'name-error' : undefined}
+                            />
+                            {errors.name && (
+                                <p id="name-error" className="text-sm text-red-600">
+                                    {errors.name}
+                                </p>
+                            )}
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="email">Email</Label>
+                            <Input
+                                id="email"
+                                name="email"
+                                type="email"
+                                autoComplete="email"
+                                required
+                                aria-invalid={!!errors.email}
+                                aria-describedby={errors.email ? 'email-error' : undefined}
+                            />
+                            {errors.email && (
+                                <p id="email-error" className="text-sm text-red-600">
+                                    {errors.email}
+                                </p>
+                            )}
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="password">Password</Label>
+                            <Input
+                                id="password"
+                                name="password"
+                                type="password"
+                                autoComplete="new-password"
+                                required
+                                aria-invalid={!!errors.password}
+                                aria-describedby={errors.password ? 'password-error' : undefined}
+                            />
+                            {errors.password && (
+                                <p id="password-error" className="text-sm text-red-600">
+                                    {errors.password}
+                                </p>
+                            )}
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="password_confirmation">Confirm password</Label>
+                            <Input
+                                id="password_confirmation"
+                                name="password_confirmation"
+                                type="password"
+                                autoComplete="new-password"
+                                required
+                                aria-invalid={!!errors.password_confirmation}
+                                aria-describedby={
+                                    errors.password_confirmation ? 'password_confirmation-error' : undefined
+                                }
+                            />
+                            {errors.password_confirmation && (
+                                <p id="password_confirmation-error" className="text-sm text-red-600">
+                                    {errors.password_confirmation}
+                                </p>
+                            )}
+                        </div>
+                        <Button type="submit" disabled={processing} className="w-full">
+                            Register
+                        </Button>
+                    </>
+                )}
+            </Form>
+            <p className="mt-4 text-sm">
+                Already registered? <Link href="/login">Log in</Link>
+            </p>
+        </main>
+    );
+}
+```
+
+- Logging out is a button that sends `DELETE`, not a link a crawler could follow. Put it where people look for it: top right, at the page's normal text contrast, never as a muted footer link.
+
+The pages know who is signed in through a shared `user` prop. `User` marks its password and remember token `#[serde(skip)]`, so sharing the model exposes neither (`tests` checks this):
+
+```rust
+// src/http/middleware/handle_inertia_requests.rs, inside impl inertia::Middleware
+    async fn share(&self, request: &Request) -> laravel::Result<Props> {
+        let user: Option<User> = request.user().await?;
+
+        Ok(props! {
+            name => laravel::config().app.name.clone(),
+            user => user,
+            status => request.session().ok().and_then(|session| session.get::<String>("status")),
+        })
+    }
+```
+
+The shared type lives in `resources/js/types/`, and the nav in `resources/js/components/`, because every page can use them:
+
+```ts
+// resources/js/types/user.ts
+export interface User {
+    id: number;
+    name: string;
+    email: string;
+    email_verified_at: string | null;
+    created_at: string;
+    updated_at: string;
+}
+```
+
+```tsx
+// resources/js/components/auth-nav.tsx
+import { Link, usePage } from '@inertiajs/react';
+
+import type { User } from '@/types/user';
+
+interface SharedProps {
+    user: User | null;
+    [key: string]: unknown;
+}
+
+export function AuthNav() {
+    const { user } = usePage<SharedProps>().props;
+
+    return (
+        <nav className="absolute top-0 right-0 z-10 flex items-center gap-4 p-6 text-sm font-medium text-foreground">
+            {user ? (
+                <>
+                    <span>{user.name}</span>
+                    <Link href="/logout" method="delete" as="button" className="underline underline-offset-4">
+                        Log out
+                    </Link>
+                </>
+            ) : (
+                <>
+                    <Link href="/login">Log in</Link>
+                    <Link href="/register">Register</Link>
+                </>
+            )}
+        </nav>
+    );
+}
+```
+
+Render `<AuthNav />` first inside the page's outer container, which must be `relative`, as the skeleton's `Welcome.tsx` is. Once the app has a layout in `resources/js/layouts/`, the nav moves into the layout's header.
+
+## Flash messages
+
+- The handler flashes with `inertia::flash("toast", value)?` before it redirects. The value arrives in `usePage().flash`, not in the props, so it doesn't come back with the browser's back button.
+- Flash in the shape the project's flash reader expects:
+  - The skeleton's `Toaster` (`components/ui/sonner.tsx`, through `hooks/use-flash-toast.ts`) reads `flash.toast` as `{ type: 'success' | 'info' | 'warning' | 'error', message: string }`. Nothing mounts it by default.
+  - The official `inertia-frontend` example flashes a plain string and checks `typeof toast === 'string'`.
+- Flash only after a deliberate change whose result isn't obvious on the next page.
+
+## Pagination and select options
+
+These snippets aren't generated. They extend the generated `Index.tsx` with the `BlogSort` options from `models` and the paginator's links. The paginator builds its own link labels, which include HTML entities such as `&laquo;`, so they're rendered as HTML (see `security`). Its links keep `?sort=` because the action returns `paginator.appends(&filters)` (see `actions`). Two gap entries can share the label `...`, so the links are keyed by index; the server orders them and they're never reordered:
+
+```ts
+// resources/js/pages/Blog/types/blog.ts, after the generated types
+export type BlogSort = 'newest' | 'oldest';
+```
+
+```tsx
+// resources/js/pages/Blog/components/pagination.tsx
+import { Link } from '@inertiajs/react';
+
+import type { PaginatorLink } from '../types/blog';
+
+interface Props {
+    links: PaginatorLink[];
+}
+
+export function Pagination({ links }: Props) {
+    return (
+        <nav className="mt-6 flex gap-2">
+            {links.map((link, index) =>
+                link.url ? (
+                    <Link
+                        key={index}
+                        href={link.url}
+                        preserveScroll
+                        className={link.active ? 'font-semibold' : ''}
+                        dangerouslySetInnerHTML={{ __html: link.label }}
+                    />
+                ) : (
+                    <span key={index} dangerouslySetInnerHTML={{ __html: link.label }} />
+                ),
+            )}
+        </nav>
+    );
+}
+```
+
+```tsx
+// resources/js/pages/Blog/Index.tsx
+import { Link } from '@inertiajs/react';
+
+import { Pagination } from './components/pagination';
+import type { Blog, BlogSort, Paginator } from './types/blog';
+
+interface Props {
+    blogs: Paginator<Blog>;
+    sorts: { value: BlogSort; label: string }[];
+}
+
+export default function Index({ blogs, sorts }: Props) {
+    return (
+        <main className="mx-auto max-w-3xl p-6">
+            <h1 className="text-2xl font-semibold">Blogs</h1>
+            <nav className="mt-4 flex gap-3">
+                {sorts.map((sort) => (
+                    <Link key={sort.value} href="/blog" data={{ sort: sort.value }} preserveState>
+                        {sort.label}
+                    </Link>
+                ))}
+            </nav>
+            <ul className="mt-4 space-y-2">
+                {blogs.data.map((blog) => (
+                    <li key={blog.id}>
+                        <Link href={`/blog/${blog.id}`}>Blog #{blog.id}</Link>
+                    </li>
+                ))}
+            </ul>
+            <Pagination links={blogs.links} />
+        </main>
+    );
+}
+```
+
+## Verify
+
+- Run `npm run types:check`, `npm run check` and `npm run build`, as `inertia-frontend` lists them.
+- Feature tests assert each page's component and props (see `tests`). `.component("Blog/Index")` also fails when the page file is missing.
+- The skeleton has no browser test runner. Check the page in a browser after a visible change, and report what you didn't look at.

@@ -1,123 +1,130 @@
 ---
 name: brainstorming
-description: Use when a person wants to brainstorm an idea, feature or design, asks to be grilled or interviewed about it, or needs to work through intent, approaches and unresolved decisions before implementation. Combines brainstorming with rounds of probing questions and recommended answers. Skip fully specified changes that are already authorized.
+description: Use when someone wants to brainstorm or shape an idea, feature or design, says "grill me" or "interview me", or has decisions to settle before anything is built. Interviews them one question at a time, each with a recommended answer, compares approaches, and ends with a design they have agreed to. Not for changes that are already fully specified and approved.
 ---
 
 # Brainstorming
 
-Find out what the person actually wants, and why, then grill the idea until the decisions that matter are settled. Turn that conversation into a design that a capable builder can plan from without guessing.
+The goal is a design that the person agrees with and a builder can work from without coming back to ask. You get there by talking to the person: find out what they're after, settle the decisions that change the result, and write down what was agreed.
 
-Applies to: interactive discovery with the person who owns the idea, in software or other domains. It needs that person in the conversation. An unattended agent records unresolved product decisions for its workflow's human handoff instead of inventing answers or waiting for an interview.
+This needs the person in the conversation. If you're running unattended, as a job agent with no one to ask, don't simulate an interview. Write the open decisions into whatever handoff your workflow has for a human, and carry on only with what's already decided.
 
-This is one standalone skill: brainstorming supplies the intent, alternatives and design; grilling supplies the probing questions and decision tree throughout the conversation. It needs no other planning skill, plugin, browser server, or Factory setup. It is not a Factory stage and does not create issues or start jobs. The person may later hand its agreed design to any implementation workflow they choose.
+The skill stands on its own. It isn't a stage of the factory or any other pipeline, needs no other skill or tool, and doesn't create issues, branches or jobs. When the design is agreed, the person decides what happens to it.
 
-## Look before you ask
+## Before the first question
 
-Read the request, earlier decisions, supplied specs and the relevant project material. In an existing codebase, understand how the affected parts work today and what the request would touch. Look up facts yourself. Never ask a question the project already answers or reopen a decision the person has already made.
+Read before you ask. Look at the request, anything they attached, earlier decisions in the conversation, and the parts of the project the idea would touch. Work out how those parts behave today.
 
-Separate what you know from what you are inferring:
+- Anything the project or the conversation already answers is a fact, not a question. Use it, and say where it came from when it matters.
+- A decision the person has already made stays made. Raise it again only if you find evidence that it can't work, and show that evidence.
+- If the request is already complete and they've authorized the work, there's nothing to brainstorm. Do the work in the project's usual way.
 
-- If everything that matters is specified and the change is authorized, do the work through the project's normal workflow. A clear edit does not need a design ceremony.
-- If a consequential decision is missing, start the conversation with that decision.
-- If the person explicitly wants brainstorming, stay in discussion until they ask to move on. Having enough information does not turn a discussion into permission to implement.
+## Find the why
 
-## Start with intent
+What the person is trying to achieve shapes every later decision, so settle it first.
 
-When they have supplied a detailed request, briefly play back what they want, who it serves and why, as far as they have said. Add relevant findings from the project: constraints, conflicts, or a simpler path they may not have considered. Leave room for corrections without repeating the whole request.
+- If they've explained it, say it back in a sentence or two (what they want, for whom, and why) along with anything you found that bears on it: a constraint, a conflict, an easier route. Invite corrections, then move on.
+- If it isn't clear, ask one open question about the purpose, in their words. Don't offer a list of guessed motives to pick from; the answer you need is theirs. For a team leave tracker, "Is this mainly so people can see who's away, or so managers can approve time off?" decides whether you're building a calendar or a workflow.
 
-When the purpose is unclear, ask one open question in their own terms. Do not attach a menu of guessed motivations. For a bakery website, whether visitors should decide to stop by or place orders changes the entire design; find that out before discussing frameworks.
+If they didn't ask for a discussion, offer them the way out: you can go ahead on stated assumptions instead. If they take it, list the assumptions that matter and proceed within what they've authorized, with no further approval gates.
 
-Once the purpose is clear, map the unsettled decisions and start the grilling rounds below. Do not repeat discovery questions when the person has already explained the purpose.
+## Settle decisions one question at a time
 
-If they did not ask for a design discussion, let them opt out and have you proceed with reasonable assumptions. If they say to dive in, stop interviewing, state the significant assumptions and continue within their authorization. Do not keep a design-approval gate after they have opted out.
+### Keep a decision tree
 
-## Grill the idea as you brainstorm
+List the decisions that would change what gets built. Some depend on others: whether leave needs approval comes before who approves it. Track each decision as settled, delegated to you, or open. As you go, look for hidden assumptions, requirements that pull against each other, edge cases and failure modes, not only preferences.
 
-Map the idea as a **design tree**: each decision unlocks decisions that depend on it. Keep track of what is settled, what the person explicitly delegated to you, and what is still open. Probe assumptions, conflicting requirements, failure cases and tradeoffs rather than simply collecting preferences. Challenge a weak answer respectfully by showing the concrete consequence.
+### Pick the next question
 
-Work through the tree in **rounds**. The current frontier is every consequential question whose prerequisites are already settled. Ask that frontier together, most important first, and wait for the person's answers before asking dependent questions. If a question depends on another answer in the round, it belongs in a later round.
+The questions you can ask now are the open ones whose prerequisites are settled. Ask the most important of them, and only that one. After each answer, look at the tree again before choosing the next question, because answers settle, add and remove branches.
 
-Each question should change what gets built and be something neither the request nor the project answers. Build it on their last answer or something you found. State the consequence when it is not obvious. Give concrete choices where useful and a recommended answer with a reason, phrased so "yes" accepts your recommendation.
+A good question:
+- changes the result, and isn't answered by the request or the project;
+- follows from their last answer or from something you found;
+- is concrete. "What happens to a request when the approver is on leave?" beats "What are the approval rules?";
+- offers options where the space is small, and says what each option costs when that isn't obvious;
+- carries your recommendation, with the reason, worded so that "yes" accepts it.
 
 ```text
-Q1 — <decision>: <question, choices and the consequence that matters>
-Recommended: <answer and why>. Reply "yes" to accept it.
-
-Q2 — <another decision whose prerequisites are settled>: <question>
-Recommended: <answer and why>. Reply "yes" to accept it.
+<the decision>: <the question, the options, and the consequence that matters>
+I'd go with <answer>, because <reason>. "Yes" accepts that.
 ```
 
-After each round, briefly play back the settled decisions, update the tree and ask the next frontier. A new answer may expose another branch or invalidate a proposal; explain that connection instead of starting an unrelated checklist. Do not reopen confirmed choices without new evidence or a changed requirement.
+### Respond to the answer
 
-For example: voting closes before a meeting, and two people joined this month. Whether someone who joins mid-round gets a vote changes eligibility; it is more useful to ask about that concrete case than to ask for a list of business rules.
+| They… | You… |
+|---|---|
+| say "yes" or answer directly | Confirm it in one line, then ask the next question. No recap. |
+| push back, ask something in return, or want to talk it through | Stay on this question. Answer them, show what each option leads to, and change your recommendation if they persuade you. Move on only once it's settled or they hand it to you. |
+| give an answer that opens a new branch or breaks an earlier proposal | Say so in the one-line confirmation, then continue from the updated tree. |
 
-Cover the territory that matters, without reading out a questionnaire:
+Don't revisit settled answers unless new evidence or a changed requirement makes you.
 
-- Purpose, audience, why now, and what success looks like.
-- Goals, non-goals, and outcomes that would make this a failure even if it technically works.
-- Existing behaviour, previous attempts, and examples they liked or disliked.
-- Constraints and details they care about.
+### Play back what's settled
 
-The initial question about why they want it stays open, without suggested motivations. During grilling, include your recommendation; when they ask what you think, propose something concrete they can accept or correct.
+Every few answers, and whenever a branch is finished, list the decisions made so far, numbered, so the person can catch a mistake early.
 
-Make routine process decisions yourself: where to look next, how to write things up, and how much detail to show. For implementation choices, follow their interest. Someone discussing tools or tradeoffs wants to participate; someone describing outcomes may be handing you those choices. Build on the existing project's stack and conventions. Record your choices as proposals or assumptions, never as decisions they made.
+### Know when it's done
 
-Finding facts is your job. Keep investigating when evidence would resolve uncertainty, and say what you found and how it affects the decision. While a fact is unresolved, hold only the questions that depend on it and continue with independent ones. Never ask the person to supply facts you can find yourself or present your recommendation as their decision.
+Interviewing ends when every branch that matters is settled or explicitly delegated, and nothing consequential rests on a silent assumption. Give the full numbered list of decisions; it goes into the design. If they cut it short, list what you're assuming for the rest and stay within what they've authorized.
 
-The grilling is complete when every relevant branch is settled or explicitly delegated, with no consequential decision silently assumed. Summarise the settled decisions as a numbered list and carry them into the design. If the person opts out earlier, make remaining assumptions explicit and respect the scope they authorize.
+### Questions that aren't theirs to answer
 
-## Compare approaches before writing the design
+Some questions are yours:
+- **Facts:** go and find them. If one is still open, hold back the questions that depend on it and carry on with the others.
+- **Process:** how to investigate, how to write things up, how much detail to show.
+- **Implementation:** follow the person's lead. Someone who talks about tools and tradeoffs wants a say; someone who only talks about outcomes is probably leaving the how to you. Either way, stay with the project's existing stack and conventions, and label your own choices as yours, not theirs.
 
-Once you understand the intent, lay out the viable ways to achieve it. Drop alternatives that conflict with the purpose or the existing project. Usually two or three survive; do not manufacture alternatives when there is only one sensible path.
+When they ask what you think, give a concrete proposal they can accept or change.
 
-For each, explain what the result would look like, the main tradeoff, and why it fits or does not. Recommend one. Let the person choose if they have kept that decision; if they have delegated it, state your choice and why.
+## Weigh the approaches
 
-Discuss the approach before presenting a full design. Feed the selected approach back into the decision tree: it may unlock questions about behaviour, scope or failure cases that were premature before. Keep grilling those decisions within the same brainstorming session. For a small, already clear request, the recommendation and short design can be one message. Preserve an approach they have already chosen rather than making them choose again.
+Once the purpose is clear, set out the realistic ways to get there, usually two or three, discarding any that fight the purpose or the project. If only one makes sense, say so instead of inventing rivals.
 
-## Show what words cannot settle
+For each, describe what the result would look like and the main tradeoff, then recommend one. The person picks if the choice is theirs; if they've delegated it, state your pick and why. An approach they've already chosen stays chosen.
 
-Use a short text sketch when it makes a screen, layout, flow, schedule, or structure easier to understand. When visual differences are the decision, offer a mockup or throwaway prototype using the host's available tools. Follow the host's rules for showing visuals; this skill does not require a particular browser or local server. If the person declines, stay in text unless they raise it again.
+The chosen approach often raises new decisions about behaviour, scope or failures. Add them to the tree and keep asking, one at a time. For a small, clear idea, the recommendation and a short design can go in the same message.
 
-Keep requirements, scope, and conceptual tradeoffs in the conversation. A question about a UI does not automatically need a browser.
+## Show it when words won't do
 
-A spike can answer a question that discussion cannot: whether an interaction feels right, or whether an approach is technically feasible. Explain what it would teach you and keep it within the person's requested or agreed exploration. A throwaway spike can skip production hardening and use only the checks needed to answer its question. Label it as throwaway, bring the findings back into the design, and do not silently turn it into the production implementation.
+- **A text sketch** (a layout, a flow, a schedule, a data shape) when a picture in characters makes it easier to follow.
+- **A mockup or clickable prototype**, with whatever the host offers, when the decision is about how something looks or feels. If they'd rather stay in text, stay in text.
+- **A throwaway spike** when only trying it will tell you whether it works or how it feels. Say what it will answer, keep it inside what they've agreed to explore, label it throwaway, and bring back what you learned. Never let a spike quietly become the real implementation.
 
-## Write a design sized to the work
+Scope, requirements and tradeoffs stay in conversation; a question about a screen doesn't automatically need a browser.
 
-Once the intent and approach are settled, write the design. A small change needs a short note; a project needs enough detail for a builder to plan independently. If this is several independent projects, agree on their order and work through one at a time. If the scope grows materially, explain the change before expanding the design.
+## Write the design
 
-Cover the relevant points without forcing empty sections:
+Size it to the work: a few lines for a small change, enough for a builder to plan from on their own for a project. If the idea turns out to be several independent projects, agree on the order and design one at a time. If the scope grows, say so before the design does.
 
-- Intent and why it matters.
-- Goals, non-goals, and failure outcomes to avoid.
-- Constraints and current behaviour the change must respect.
-- Approaches considered, their tradeoffs, the chosen one, and why.
-- The proposed behaviour, parts, and interactions in enough detail to build.
-- Decisions made by the person, assumptions made by you, open questions, and choices left to the builder.
-- Observable success criteria and the verification needed to establish them.
+Include whichever of these apply:
+- what it's for and why it matters;
+- goals, non-goals, and results that would count as failure even if the code works;
+- constraints and current behaviour to preserve;
+- the approaches considered, the choice and why;
+- how it behaves: the parts and how they interact;
+- who decided what: the person's decisions, your assumptions, open questions, and what's left to the builder;
+- how you'll know it works.
 
-Use the project's established document location. Otherwise, in a software repo use `docs/plans/YYYY-MM-DD-<topic>-design.md`; outside software choose a sensible location for the work. A short design can stay in the conversation if no saved artifact is needed. Writing a design does not itself authorize committing or publishing it; follow the user's instructions and project workflow.
+Save it where the project keeps designs. In a software project with no such place, use `docs/plans/YYYY-MM-DD-<topic>-design.md`; elsewhere, pick a sensible spot. A small design can live in the conversation. Writing the file doesn't authorize committing or publishing it.
 
-## Check whether a builder could use it
+## Read it as the builder
 
-For a substantial design, read it as a capable builder who cannot ask its author for clarification. If independent review is authorized and available, a fresh reviewer can perform this check; otherwise do it yourself. Give a reviewer the document and relevant project constraints, with this brief:
+For anything substantial, read the design as someone who must plan the work from it alone and can't ask you. If an independent reviewer is available and allowed, give them the design and the project's constraints with this brief:
 
-> You have been handed this design and asked to plan the work. Report only the unanswered questions where a wrong guess would materially change the plan. For each, state the question and why it matters, ranked by importance. Skip choices explicitly left to the builder, reasonable implementation details, and wording nitpicks. If nothing important is missing, say so.
+> Plan the work from this design. List only the questions a planner would have to guess at, where a wrong guess would change the plan, most important first, each with why it matters. Ignore anything left to the builder, routine implementation detail and wording. If nothing important is missing, say so.
 
-Resolve the findings according to who can answer them:
+Then sort the gaps:
+- the conversation or project already answers it: write the answer into the design;
+- it's a reasonable implementation call: make it and mark it as yours;
+- only the person can decide: ask them, one question at a time, most important first, the same way as above, and update the design.
 
-- Already answered by the conversation or project: put the answer in the design.
-- A reasonable implementation choice: settle it and label it as your call.
-- A consequential decision only the person can make: bring those questions back together, most important first, then update the design with their answers.
+One pass is enough. This closes real gaps; it isn't a second interview. A small design only needs your own read-through.
 
-Keep this check bounded. It should close real gaps, not start an endless interview or review loop. A small design normally needs only your own consistency check.
+## Agree, then build
 
-## Finish the discussion and hand off
+Present the design with its assumptions and open choices easy to spot, and get the person's agreement to that concrete design before building anything. Reading, investigating and agreed spikes can happen earlier. Agreeing to an idea isn't agreeing to details they haven't seen.
 
-Present the design with the consequential assumptions and remaining choices easy to see. During an explicit brainstorming session, get agreement on this concrete design before moving to product implementation. Reading, investigation, and an agreed spike can happen earlier. Approval of an idea is not approval of details that were never shown.
+Don't ask again for approval they've already given, or after they've told you to use your judgment. If all they wanted was the discussion or the design, that's the deliverable.
 
-Respect existing authorization: do not demand a new approval for the same agreed scope, or after the person has asked you to proceed with your judgment. If they wanted only a discussion or design, delivering it completes the task.
-
-When implementation is requested, use the project's normal planning workflow. No additional skill is required. If a plan is needed, derive it from the design: concrete changes, their dependencies, appropriate checks, and completion criteria. Keep unresolved product decisions visible rather than disguising them as implementation tasks.
-
-Combines Jesse Vincent's [Superpowers brainstorming skill](https://github.com/obra/superpowers/tree/v7.0.2/skills/brainstorming), version 7.0.2, with Matt Pocock's [grilling skill](https://github.com/mattpocock/skills/blob/main/skills/productivity/grilling/SKILL.md), invoked there as `grill-me` (both MIT; see [LICENSE](LICENSE)). This port combines discovery, decision-tree interviewing and design while replacing plugin-specific handoffs and visual tooling with host-independent guidance.
+When they want it built, plan it the way the project normally plans work: the changes, their order, the checks, and what done looks like. Keep any undecided product question visible; don't bury it in a task.

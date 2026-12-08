@@ -12,7 +12,7 @@ An action is one business operation in its own class. domain-driver generates it
 ## Class shape
 
 - An `@Injectable()` class with one public `async handle()`, named verb, noun, then class type: `ArchiveProjectService`.
-- A new operation is a new class (`npx domain-driver make:action projects/Project archiveProject`), never a new method on another action or a branch inside List or Show.
+- A new operation is a new class, scaffolded with `domain-driver make:action projects/Project archiveProject` (see `architecture`), never a new method on another action or a branch inside List or Show.
 - Inject repositories, other actions, and queues through the constructor. Keep per-call state in local variables.
 
 ## Inputs

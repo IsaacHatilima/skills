@@ -1,6 +1,6 @@
 # Factory
 
-Factory turns a description into a reviewed, documented pull request. Run `/factory add a login page` and it creates a local job, checks the scope, writes a spec with the skills each role must read, builds it, tests it with the project's own checks, reviews it, records reusable lessons from confirmed fixes and documents the feature. The approver merges what it approves and hands a person the rest. GitHub provides branches and pull requests; no GitHub issue or label is needed.
+Factory turns a description into a reviewed, documented pull request. Run `/factory add a login page` and it creates a local job, checks the scope, writes a spec with the skills each role must read, builds it, tests it with the project's own checks, reviews it, records reusable lessons from confirmed fixes and documents the feature. The approver merges what it approves and hands a person the rest. With a GitHub `origin` and a signed-in `gh`, each job becomes a pull request; without them, the factory runs locally, and an approved job merges into the local base branch. No GitHub issue or label is needed.
 
 ```text
 /factory <description>         create a local job and build it
@@ -48,7 +48,7 @@ Builders commit completed, independently reviewable implementation steps as they
 
 ## Learning between review rounds
 
-The reusable [learning skill](../../skills/knowledge/learning/SKILL.md), installed as `knowledge-learning`, retrieves and records project engineering knowledge. Spec-writer, builder and reviewers search the grouped index and read relevant lessons before their work, recording IDs and paths or `None applicable`. A login lesson can therefore inform registration through tags and applicability rather than a shared feature name.
+An optional learning skill (`knowledge/learning`, installed as `knowledge-learning`) retrieves and records project engineering knowledge. Without it, agents skip lessons and the teacher stage is skipped. Spec-writer, builder and reviewers search the grouped index and read relevant lessons before their work, recording IDs and paths or `None applicable`. A login lesson can therefore inform registration through tags and applicability rather than a shared feature name.
 
 The [teacher](teacher.md) runs once for the completed round's batch of explicitly confirmed earlier findings. Reviewers give findings stable IDs and write their verified `fixed` or `dismissed` outcomes in `resolutions-<lens>.json`; PASS or omission alone creates no lesson. The teacher can capture a confirmed repair while another finding remains CHANGES. It updates an existing lesson when the cause recurs, or records no change when there is no reusable conclusion.
 
@@ -64,7 +64,7 @@ Mitarbo is optional. `/factory mitarbo MDE-21` asks the host's connected Mitarbo
 
 Mitarbo jobs include the task key in lowercase in their job id and branch, even when the title omits it. For example, `MDE-21` with title `Registration` can create `factory/001-mde-21-registration`. The script assigns the name, keeps an existing task-key prefix only once, and all agents retain that assigned branch.
 
-When intake needs a decision, the orchestrator shows its questions in the conversation. Your answer is saved through `job answer <job>` and intake resumes when a slot is available. Feedback and rejection are recorded locally; PR state still comes from GitHub. The original description remains available in `request.md`, including any source snapshot and recorded answers.
+When intake needs a decision, the orchestrator shows its questions in the conversation. Your answer is saved through `job answer <job>` and intake resumes when a slot is available. Feedback and rejection are recorded locally; for GitHub jobs, PR state comes from GitHub. The original description remains available in `request.md`, including any source snapshot and recorded answers.
 
 ## Agents
 
@@ -99,7 +99,7 @@ The scripts find the project from the current directory (the main checkout, even
 
 ## Skills
 
-The factory reads the shared [catalog](../../skills/catalog.md) named in the project's `factory/config.json` and applies its [selection rules](references/skills.md). The spec-writer records each selected skill's absolute path and the roles that read it in `spec.md`; the scripts refuse to start a stage while one of those files is missing. Scaffolding follows the project: Artisan in Laravel apps, including their React frontend; domain-driver only in JavaScript packages that use it; otherwise an explicit manual strategy.
+The factory reads the shared [catalog](../../skills/catalog.md) named in the project's `factory/config.json` and applies its [selection rules](references/skills.md). The spec-writer records each selected skill's absolute path and the roles that read it in `spec.md`; the scripts refuse to start a stage while one of those files is missing. Each skill group's `index.md` says which roles read its skills and when, which are required, how features are scaffolded and the setup the factory needs; a package no index covers gets an explicit manual strategy.
 
 ## Install
 
@@ -121,7 +121,7 @@ From this repository's root:
 
 Every bundle in `bundles.json` that lists the `factory` workflow installs it, with the skills its roles select. The installer never overwrites a file that differs without `--force`, and writes nothing when any would be.
 
-Then, in each project, run `/factory setup` (`$factory setup` in Codex) once. It needs a GitHub `origin`, an authenticated `gh` that can push branches and open pull requests, and `python3`. It writes `factory/config.json`, `factory/checks.sh` and `factory/dashboard.html`, ignores `factory/jobs/` and `.worktrees/`, fills `checks.sh` with the project's real lint, typecheck, test and build commands, adds a Software factory section to `AGENTS.md` (project purpose, security hot spots, design system, users, what a person must always see), verifies, and commits on the current branch. Push that commit before the first run: jobs branch from `origin/<base>`.
+Then, in each project, run `/factory setup` (`$factory setup` in Codex) once. It needs a git repository with a commit on its base branch and `python3` 3.10 or later. A GitHub `origin` and an authenticated `gh` are optional: with them, jobs deliver as pull requests; without them, jobs run and merge locally (`delivery` in `factory/config.json`: `auto`, `github` or `local`). It writes `factory/config.json`, `factory/checks.sh` and `factory/dashboard.html`, ignores `factory/jobs/` and `.worktrees/`, fills `checks.sh` with the project's real lint, typecheck, test and build commands, adds a Software factory section to `AGENTS.md` (project purpose, security hot spots, design system, users, what a person must always see), verifies, and commits on the current branch. With GitHub delivery, push that commit before the first run: jobs branch from `origin/<base>`. Local jobs branch from the local base branch. If a tool an index names isn't on `PATH`, add it to `tools` in `factory/config.json`, such as `"domain-driver": "node ~/Development/domain-driver/dist/index.js"`.
 
 ## Dashboard
 

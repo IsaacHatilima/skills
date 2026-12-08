@@ -15,11 +15,15 @@ import sys
 
 sys.dont_write_bytecode = True
 
+from factorylib.interpreter import ensure  # noqa: E402
+
+ensure()
+
 import json  # noqa: E402
 import subprocess  # noqa: E402
 from pathlib import Path  # noqa: E402
 
-from factorylib.jobfiles import job_dir  # noqa: E402
+from factorylib.jobfiles import job_dir, job_id_of  # noqa: E402
 from factorylib.project import Refused, config  # noqa: E402
 
 BIN = Path(__file__).resolve().parent
@@ -51,7 +55,10 @@ def reviewers_for(intake):
 def main(argv):
     if len(argv) != 1:
         die("usage: route <job-id>")
-    job_id = argv[0]
+    try:
+        job_id = job_id_of(argv[0])
+    except Refused as e:
+        die(str(e))
     job_cmd("sync", job_id)
     try:
         job = json.loads((job_dir(job_id) / "job.json").read_text())

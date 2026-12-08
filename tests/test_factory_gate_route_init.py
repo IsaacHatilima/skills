@@ -20,6 +20,10 @@ class GateTest(unittest.TestCase):
     def checks_md(self):
         return (self.s.job_dir(self.job_id) / "round-1" / "checks.md").read_text()
 
+    def test_gate_takes_the_job_number_like_job_does(self):
+        out = self.s.gate("1").stdout
+        self.assertIn(f"GATE: PASS ({self.job_id} round 1", out)
+
     def test_pass_records_the_commit_and_the_base(self):
         out = self.s.gate(self.job_id).stdout
         self.assertIn("GATE: PASS", out)
@@ -85,6 +89,12 @@ class RouteTest(unittest.TestCase):
         self.assertIn("reviewers code, ux, ui, security", out)
         self.assertEqual(self.s.job_json(self.job_id)["agents"], {"reviewers": ["code", "ux", "ui", "security"]})
 
+    def test_route_takes_the_job_number_like_job_does(self):
+        self.s.intake(self.job_id)
+        self.assertIn(f"{self.job_id}: reviewers code", self.s.route("1").stdout)
+        self.assertEqual(self.s.job_json(self.job_id)["agents"], {"reviewers": ["code"]})
+        self.assertIn("no job numbered 9", self.s.route("9", check=False).stderr)
+
     def test_unknown_risk_is_refused(self):
         self.s.intake(self.job_id, risk="extreme")
         res = self.s.route(self.job_id, check=False)
@@ -118,6 +128,18 @@ class InitTest(unittest.TestCase):
         self.assertEqual(s.git("check-ignore", "factory/jobs/x", ".worktrees/x").splitlines(),
                          ["factory/jobs/x", ".worktrees/x"])
 
+    def test_init_keeps_a_prettier_style_formatter_off_factory_files(self):
+        s = self.s
+        (s.repo / "package.json").write_text('{"devDependencies": {"oxfmt": "^0.1.0"}}\n')
+        self.assertIn("updated   .prettierignore (/factory/)", s.job("init").stdout)
+        self.assertEqual((s.repo / ".prettierignore").read_text(), "/factory/\n")
+        self.assertIn("kept      .prettierignore", s.job("init").stdout)
+        self.assertEqual((s.repo / ".prettierignore").read_text(), "/factory/\n")
+
+    def test_init_writes_no_prettierignore_without_such_a_formatter(self):
+        self.s.job("init")
+        self.assertFalse((self.s.repo / ".prettierignore").exists())
+
     def test_init_needs_no_issue_or_label_access(self):
         self.s.job("init")
         self.assertEqual(self.s.gh_state()["calls"], [])
@@ -129,6 +151,39 @@ class InitTest(unittest.TestCase):
         res = self.s.job("init", "--no-labels", check=False)
         self.assertEqual(res.returncode, 1)
         self.assertIn("MISSING   skill catalog", res.stdout)
+
+    def test_init_stops_on_installed_files_git_ignores(self):
+        (self.s.repo / ".gitignore").write_text(".ai/\n")
+        res = self.s.job("init", "--no-labels", check=False)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("IGNORED   .ai/skills/catalog.md: git ignores it", res.stdout)
+
+    def test_init_finds_the_catalog_beside_laravel_boost(self):
+        (self.s.repo / ".ai").rename(self.s.repo / ".boost-free")
+        (self.s.repo / ".skills").mkdir()
+        (self.s.repo / ".skills" / "catalog.md").write_text("# Shared skill catalog\n")
+        self.s.job("init", "--no-labels")
+        config = json.loads((self.s.repo / "factory/config.json").read_text())
+        self.assertEqual(config["skills"]["catalog"], ".skills/catalog.md")
+
+    def test_init_follows_a_reinstall_beside_laravel_boost(self):
+        self.s.job("init", "--no-labels")
+        (self.s.repo / ".skills").mkdir()
+        (self.s.repo / ".skills" / "catalog.md").write_text("# Shared skill catalog\n")
+        out = self.s.job("init", "--no-labels").stdout
+        self.assertIn("updated   factory/config.json skills.catalog: .skills/catalog.md (was .ai/skills/catalog.md)", out)
+        config = json.loads((self.s.repo / "factory/config.json").read_text())
+        self.assertEqual(config["skills"]["catalog"], ".skills/catalog.md")
+
+    def test_init_keeps_a_catalog_set_by_hand(self):
+        self.s.job("init", "--no-labels")
+        path = self.s.repo / "factory/config.json"
+        config = json.loads(path.read_text())
+        config["skills"]["catalog"] = "vendor/skills/catalog.md"
+        path.write_text(json.dumps(config))
+        res = self.s.job("init", "--no-labels", check=False)
+        self.assertIn("MISSING   skill catalog", res.stdout)
+        self.assertEqual(json.loads(path.read_text())["skills"]["catalog"], "vendor/skills/catalog.md")
 
     def test_commands_other_than_init_need_setup(self):
         res = self.s.job("queue", check=False)

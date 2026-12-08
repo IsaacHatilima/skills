@@ -115,6 +115,12 @@ def prepare(job, pending, next_stage, changes, reviewed_commit):
     }
 
 
+def worktree_relative(job, value):
+    """A declared lesson path, relative to the worktree, accepting one written relative to the knowledge root."""
+    prefix = knowledge_root(job).relative_to(job["worktree"]).as_posix()
+    return value if prefix in ("", ".") or value.startswith(prefix + "/") else f"{prefix}/{value}"
+
+
 def path_in_root(job, value):
     root = knowledge_root(job)
     relative = PurePosixPath(value)
@@ -195,7 +201,8 @@ def verify(job):
     require(str(knowledge_root(job)) == teaching["knowledge_root"], "the knowledge root changed while teaching")
     current = git(job, "rev-parse", "HEAD")
     declared = fields.get("LESSONS", "")
-    lessons = [] if declared.lower() == "none" else [x.strip() for x in declared.split(",") if x.strip()]
+    lessons = [] if declared.lower() == "none" else [
+        worktree_relative(job, x.strip().strip("`")) for x in declared.split(",") if x.strip()]
     if status == "NO_CHANGE":
         require(current == reviewed and not lessons, "a NO_CHANGE teacher must leave the reviewed commit unchanged")
         require(text_section(report.read_text(), "Reasons"), "NO_CHANGE needs Reasons for recording no lesson")

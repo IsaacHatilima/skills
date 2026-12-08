@@ -4,11 +4,13 @@
 Usage:
   gate <job-id>            write round-N/checks.md; exit 0 on PASS, 1 on FAIL
   gate <job-id> --merge    same, as round-N/merge-checks.md (job merge runs it)
+  gate <job-id> --docs     same, as round-N/doc-checks.md, on the documented commit (job advance runs it)
   gate --hook              builder SubagentStop hook: run the checks once, exit 2 on failure
 
 The gate runs the main checkout's factory/checks.sh inside the job's worktree,
 so a branch can't change the checks it is judged by. checks.sh gets the base
-ref as $FACTORY_BASE, so it can limit slow suites to what the branch changed.
+ref (origin/<base>, or <base> for a local job) as $FACTORY_BASE, so it can limit slow suites to what the branch changed,
+and, when config.json sets `job_database`, the job's database as $FACTORY_JOB_DATABASE for its tests.
 The gate also fails when the branch modifies or deletes a file matching
 config.json `protected_paths` (fnmatch patterns, where `*` also matches `/`).
 Adding new files is fine.
@@ -20,6 +22,10 @@ import sys
 
 sys.dont_write_bytecode = True
 
+from factorylib.interpreter import ensure  # noqa: E402
+
+ensure()
+
 import fnmatch  # noqa: E402
 import json  # noqa: E402
 import os  # noqa: E402
@@ -28,7 +34,7 @@ import time  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from factorylib.jobfiles import job_dir, read  # noqa: E402
-from factorylib.project import Refused, base_branch, checks_script, config, require  # noqa: E402
+from factorylib.project import Refused, base_branch, base_ref, checks_env, checks_script, config, require  # noqa: E402
 
 TAIL = 80
 
@@ -45,9 +51,9 @@ def git(worktree, *args):
     return res.stdout
 
 
-def protected_changes(worktree):
+def protected_changes(job):
     """Existing files under protected_paths that the branch modified or deleted."""
-    diff = git(worktree, "diff", "--name-status", f"origin/{base_branch()}...HEAD")
+    diff = git(job["worktree"], "diff", "--name-status", f"{base_ref(job)}...HEAD")
     hits = []
     for line in diff.splitlines():
         status, *paths = line.split("\t")
@@ -59,21 +65,24 @@ def protected_changes(worktree):
     return hits
 
 
-def run_checks(worktree):
+def run_checks(job):
     require(checks_script().exists(), f"{checks_script()} doesn't exist: run /factory setup")
-    env = {**os.environ, "FACTORY_BASE": f"origin/{base_branch()}"}
+    env = {k: v for k, v in os.environ.items() if k != "FACTORY_JOB_DATABASE"}
+    env.update(checks_env(job))
     start = time.monotonic()
-    res = subprocess.run(["bash", str(checks_script())], cwd=worktree, capture_output=True, text=True, env=env)
+    res = subprocess.run(["bash", str(checks_script())], cwd=job["worktree"], capture_output=True, text=True,
+                         env=env)
     return res.returncode, res.stdout + res.stderr, int(time.monotonic() - start)
 
 
-def report(commit, protected, code, log, seconds, name, merge):
+def report(commit, protected, code, log, seconds, name, mode, base):
     verdict = "PASS" if code == 0 and not protected else "FAIL"
     tail = "\n".join(log.rstrip().splitlines()[-TAIL:])
     summary = [
         f"checks.sh {'passed' if code == 0 else f'failed with exit {code}'} in {seconds}s",
         f"Protected paths: {'changed: ' + ', '.join(protected) if protected else 'none changed'}",
-        f"Commit {commit[:7]}" + (f", synced with the latest {base_branch()} before merging" if merge else ""),
+        f"Commit {commit[:7]}" + {"merge": f", synced with the latest {base} before merging",
+                                   "docs": ", with the documenter's commit"}.get(mode, ""),
     ]
     text = (
         f"GATE: {verdict}\nCOMMIT: {commit}\n\n"
@@ -85,18 +94,22 @@ def report(commit, protected, code, log, seconds, name, merge):
     return verdict, text
 
 
-def gate(job_id, merge):
-    job = read(job_id)
+NAMES = {None: "checks", "merge": "merge-checks", "docs": "doc-checks"}
+
+
+def gate(arg, mode=None):
+    job = read(arg)
+    job_id = job["id"]
     worktree = job["worktree"]
     require(job["round"] >= 1, f"{job_id} hasn't started a build round")
     round_dir = job_dir(job_id) / f"round-{job['round']}"
     round_dir.mkdir(exist_ok=True)
     commit = git(worktree, "rev-parse", "HEAD").strip()
-    protected = protected_changes(worktree)
-    code, log, seconds = run_checks(worktree)
-    name = "merge-checks" if merge else "checks"
+    protected = protected_changes(job)
+    code, log, seconds = run_checks(job)
+    name = NAMES[mode]
     (round_dir / f"{name}.log").write_text(log)
-    verdict, text = report(commit, protected, code, log, seconds, name, merge)
+    verdict, text = report(commit, protected, code, log, seconds, name, mode, base_branch(job))
     (round_dir / f"{name}.md").write_text(text)
     print(f"GATE: {verdict} ({job_id} round {job['round']}, checks.sh exit {code} in {seconds}s"
           + (f", protected paths changed: {', '.join(protected)}" if protected else "") + ")")
@@ -129,7 +142,7 @@ def hook():
         sys.exit(0)  # not a factory builder run
     if not job:
         sys.exit(0)
-    code, log, _ = run_checks(job["worktree"])
+    code, log, _ = run_checks(job)
     if code != 0:
         tail = "\n".join(log.rstrip().splitlines()[-40:])
         print(f"factory/checks.sh fails in your worktree (exit {code}). The gate will reject this "
@@ -143,9 +156,9 @@ def main(argv):
         if argv == ["--hook"]:
             hook()
         elif len(argv) == 1 and not argv[0].startswith("-"):
-            gate(argv[0], merge=False)
-        elif len(argv) == 2 and argv[1] == "--merge":
-            gate(argv[0], merge=True)
+            gate(argv[0])
+        elif len(argv) == 2 and argv[1] in ("--merge", "--docs"):
+            gate(argv[0], argv[1][2:])
         else:
             die(__doc__.strip())
     except Refused as e:

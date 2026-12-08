@@ -1,10 +1,8 @@
-"""The skill library stays consistent: catalog entries, skill names, bundles and factory assignments."""
+"""The skill library (Laravel Rust, Laravel PHP, Nest, TypeScript, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
 
 import importlib.machinery
 import importlib.util
-import json
 import re
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -20,8 +18,13 @@ def load_installer():
     return module
 
 
-def skill_dirs():
-    return sorted(p.parent for p in SKILLS.glob("*/*/SKILL.md"))
+GROUPS = ("laravel-rust", "laravel-php", "nest", "typescript", "planning", "knowledge", "quality")
+OFFERED = ("laravel-rust", "laravel-php", "nest", "typescript", "planning", "knowledge")
+INDEXED = ("laravel-rust", "laravel-php", "nest", "typescript", "quality")
+
+
+def skill_dirs(groups=GROUPS):
+    return sorted(p.parent for group in groups for p in (SKILLS / group).glob("*/SKILL.md"))
 
 
 class LibraryTest(unittest.TestCase):
@@ -30,6 +33,22 @@ class LibraryTest(unittest.TestCase):
         for skill in skill_dirs():
             skill_id = f"{skill.parent.name}/{skill.name}"
             self.assertIn(f"| {skill_id} | `{skill_id}/SKILL.md` |", catalog, skill_id)
+
+    def test_the_quality_skills_are_all_there(self):
+        names = {p.name for p in skill_dirs(["quality"])}
+        self.assertEqual(names, {"deslop", "review", "security-review", "simplicity", "thermo-nuclear-review"})
+
+    def test_skills_name_other_groups_by_full_id_and_those_ids_exist(self):
+        catalog = (SKILLS / "catalog.md").read_text()
+        for skill in skill_dirs():
+            text = (skill / "SKILL.md").read_text()
+            for group, name in re.findall(r"`(laravel-rust|laravel-php|planning|knowledge|quality|laravel|nest|javascript|typescript|frontend)/([a-z-]+)`", text):
+                self.assertIn(f"| {group}/{name} |", catalog, f"{skill.parent.name}/{skill.name} names {group}/{name}")
+
+    def test_every_catalog_entry_exists(self):
+        catalog = (SKILLS / "catalog.md").read_text()
+        for path in re.findall(r"^\| [a-z-]+/[a-z-]+ \| `([^`]+)` \|", catalog, re.M):
+            self.assertTrue((SKILLS / path).is_file(), path)
 
     def test_every_skill_names_its_folder_and_describes_when_to_use_it(self):
         for skill in skill_dirs():
@@ -46,70 +65,69 @@ class LibraryTest(unittest.TestCase):
                 if not target.startswith("http"):
                     self.assertTrue((skill / target).exists(), f"{skill.name}: {target}")
 
-    def test_factory_selection_names_only_catalog_skills(self):
+    def test_the_installer_offers_the_stack_planning_and_knowledge_skills_and_the_factory(self):
+        keys = [key for key, _ in load_installer().choices()]
+        expected = [f"{group}-{p.name}" for group in OFFERED for p in skill_dirs([group])]
+        self.assertEqual(keys, expected + ["factory"])
+
+    def test_no_active_skill_points_into_the_archive(self):
+        for skill in skill_dirs():
+            self.assertNotIn("archive/", (skill / "SKILL.md").read_text(), f"{skill.parent.name}/{skill.name}")
+
+    def test_each_indexed_group_has_an_index_listing_every_skill_once(self):
+        roles = {"spec-writer", "builder", "reviewer-code", "reviewer-security", "reviewer-ux", "reviewer-ui", "approver"}
         catalog = (SKILLS / "catalog.md").read_text()
-        selection = (ROOT / "agents" / "factory" / "references" / "skills.md").read_text()
-        for skill_id in re.findall(r"^\| `([a-z-]+/[a-z-]+)` \|", selection, re.M):
-            self.assertIn(f"| {skill_id} |", catalog, skill_id)
+        for group in INDEXED:
+            text = (SKILLS / group / "index.md").read_text()
+            self.assertIn(f"| `{group}/index.md` |", catalog, group)
+            self.assertRegex(text, r"(?m)^Applies to: ", group)
+            self.assertIn("\n## Skills\n\n| Skill id | Roles | Required | When |\n", text, group)
+            rows = re.findall(rf"(?m)^\| `{group}/([a-z-]+)` \| ([^|]+) \| ([^|]*) \| [^|]+ \|$", text)
+            self.assertEqual(sorted(name for name, _, _ in rows), sorted(p.name for p in skill_dirs([group])), group)
+            for name, assigned, required in rows:
+                self.assertLessEqual({r.strip() for r in assigned.split(",")}, roles, f"{group}/{name}")
+                self.assertIn(required.strip(), ("", "yes"), f"{group}/{name}")
+            if group not in ("quality", "typescript"):
+                for section in ("## Project skills", "## Scaffolding", "## Factory setup"):
+                    self.assertIn(f"\n{section}\n", text, f"{group}: {section}")
+
+    def test_every_quality_skill_is_required(self):
+        text = (SKILLS / "quality" / "index.md").read_text()
+        required = re.findall(r"(?m)^\| `quality/([a-z-]+)` \| [^|]+ \| yes \|", text)
+        self.assertEqual(sorted(required), sorted(p.name for p in skill_dirs(["quality"])))
+
+    def test_the_factory_s_skill_names_are_offered(self):
+        keys = {key for key, _ in load_installer().choices()}
+        self.assertLessEqual({"planning-brainstorming", "knowledge-learning"}, keys)
 
 
-class BundleTest(unittest.TestCase):
+class PickerTest(unittest.TestCase):
     def setUp(self):
-        self.installer = load_installer()
-        self.tmp = tempfile.TemporaryDirectory()
+        self.step = load_installer().picker_step
 
-    def tearDown(self):
-        self.tmp.cleanup()
+    def test_arrows_and_vim_keys_move_and_wrap(self):
+        self.assertEqual(self.step("KEY_DOWN", 0, set(), 3)[0], 1)
+        self.assertEqual(self.step("j", 2, set(), 3)[0], 0)
+        self.assertEqual(self.step("KEY_UP", 0, set(), 3)[0], 2)
+        self.assertEqual(self.step("k", 2, set(), 3)[0], 1)
 
-    def use_bundles(self, bundles):
-        path = Path(self.tmp.name) / "bundles.json"
-        path.write_text(json.dumps(bundles))
-        self.installer.BUNDLES = path
+    def test_space_toggles_the_current_row(self):
+        _, chosen, outcome = self.step(" ", 1, {0}, 3)
+        self.assertEqual((chosen, outcome), ({0, 1}, None))
+        self.assertEqual(self.step(" ", 1, {0, 1}, 3)[1], {0})
 
-    def test_every_shipped_bundle_resolves(self):
-        bundles = json.loads((ROOT / "bundles.json").read_text())
-        for name in bundles:
-            skills, _ = self.installer.resolve([name])
-            self.assertTrue(skills, name)
-        all_skills, workflows = self.installer.resolve(["all"])
-        self.assertEqual(len(all_skills), len(skill_dirs()))
-        self.assertEqual(workflows, ["factory"])
+    def test_a_selects_everything_then_clears_it(self):
+        self.assertEqual(self.step("a", 0, {1}, 3)[1], {0, 1, 2})
+        self.assertEqual(self.step("a", 0, {0, 1, 2}, 3)[1], set())
 
-    def test_factory_core_and_all_carry_learning_but_knowledge_is_independent(self):
-        for name in ("basic", "all"):
-            skills, workflows = self.installer.resolve([name])
-            self.assertIn("knowledge/learning", skills)
-            self.assertIn("factory", workflows)
-        self.assertEqual(self.installer.resolve(["knowledge"]), (["knowledge/learning"], []))
+    def test_enter_finishes_and_q_or_escape_quits(self):
+        for key in ("\n", "\r", "KEY_ENTER"):
+            self.assertEqual(self.step(key, 0, {2}, 3), (0, {2}, "done"))
+        for key in ("q", "\x1b"):
+            self.assertEqual(self.step(key, 0, {2}, 3)[2], "quit")
 
-    def test_web_and_all_carry_vite_and_react_router_without_expanding_other_bundles(self):
-        added = {"vite/configuration", "react-router/routing"}
-        for name in ("web", "all"):
-            with self.subTest(bundle=name):
-                skills, workflows = self.installer.resolve([name])
-                self.assertTrue(added <= set(skills))
-                self.assertEqual(workflows, ["factory"])
-        for name in ("basic", "api", "laravel", "planning", "knowledge"):
-            with self.subTest(bundle=name):
-                skills, _ = self.installer.resolve([name])
-                self.assertFalse(added & set(skills))
-
-    def test_a_bundle_without_workflows_installs_no_factory(self):
-        self.use_bundles({"brand": {"skills": ["brand/identity"]}})
-        self.assertEqual(self.installer.resolve(["brand"]), (["brand/identity"], []))
-        with tempfile.TemporaryDirectory() as root:
-            files = self.installer.plan(Path(root), ("claude", "codex"), ["brand/identity"], [], user=False)
-            self.assertFalse([p for p in files if "factory" in p.parts or "agents" == p.parent.name])
-
-    def test_a_pattern_that_matches_nothing_is_refused(self):
-        self.use_bundles({"typo": {"skills": ["qualty/*"]}})
-        with self.assertRaisesRegex(self.installer.InstallError, "'qualty/\\*' matches nothing"):
-            self.installer.resolve(["typo"])
-
-    def test_include_cycles_are_refused(self):
-        self.use_bundles({"a": {"include": ["b"]}, "b": {"include": ["a"]}})
-        with self.assertRaisesRegex(self.installer.InstallError, "includes itself"):
-            self.installer.resolve(["a"])
+    def test_other_keys_change_nothing(self):
+        self.assertEqual(self.step("x", 1, {0}, 3), (1, {0}, None))
 
 
 if __name__ == "__main__":

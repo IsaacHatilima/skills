@@ -9,19 +9,25 @@ orchestrator never improvises them.
 Usage:
   job init                      set up factory/ (never overwrites config.json or checks.sh)
   job queue                     local jobs to start, resume or hand back to a person
-  job create <title> [--source <provider>] [--key <key>] [--url <url>]
-                                queue a local job with its exact description on stdin
+  job create <title> [--base <branch>] [--source <provider>] [--key <key>] [--url <url>]
+                                queue a local job with its exact description on stdin; --base builds
+                                on and merges into <branch> instead of config.json base_branch
   job header <job> [<role>]      the line every agent prompt starts with; role builder|ux|ui adds its port
   job advance <job> <stage>      move a job to <stage>, or refuse
-  job merge <job>                APPROVE → sync with the base branch, gate, merge the PR
+  job merge <job>                APPROVE → sync with the base branch, gate, merge the PR (or, locally, the branch)
   job answer <job>               needs-info → intake, with the operator's answer on stdin
   job feedback <job>             needs-human → build (or spec, if blocked there), with your feedback (stdin) as feedback-<k>.md
-  job reject <job>               queued or waiting → rejected, with your reason (stdin) as rejection.md
+  job reject <job> [--force]     any unfinished stage → rejected, with your reason (stdin) as rejection.md;
+                                stop the job's agent first. Removes the worktree, refusing uncommitted
+                                changes without --force, and keeps a branch with commits the base lacks
   job agents <job> <json>        record the routed reviewers (called by bin/route)
   job sync <job>                 refresh reviews, gate and cost from the job's files
   job summary [<job>...]         table of jobs: source, stage, PR, docs, cost, time
 
 <job> is a job id (004-dark-mode) or its local sequence number (4).
+A job delivers through a GitHub pull request, or with `local` delivery (no
+`origin` remote, or `gh` signed out) by merging its branch into the local base
+branch. config.json `delivery` chooses: auto (the default), github or local.
 Task services are optional: source metadata records context already read by the
 invoking agent. These scripts never read or write GitHub issues or task services.
 
@@ -33,6 +39,10 @@ import sys
 
 sys.dont_write_bytecode = True
 
+from factorylib.interpreter import ensure  # noqa: E402
+
+ensure()
+
 import json  # noqa: E402
 import re  # noqa: E402
 import subprocess  # noqa: E402
@@ -40,14 +50,15 @@ from datetime import datetime, timezone  # noqa: E402
 from pathlib import Path  # noqa: E402
 
 from factorylib import github, learning, requests  # noqa: E402
-from factorylib.cost import short_tokens  # noqa: E402
+from factorylib.cost import cost_label, short_tokens  # noqa: E402
 from factorylib.jobfiles import (  # noqa: E402
     all_jobs, dispatch_lock, job_dir, now, prompt_header, resolve, save)
 from factorylib.project import (  # noqa: E402
-    SELECTION, Refused, base_branch, config, die, expand, jobs_dir, repo, require, run)
+    Refused, base_branch, config, delivery, die, jobs_dir, repo, require, run, skill_paths)
 from factorylib.setup import init  # noqa: E402
 from factorylib.transitions import (  # noqa: E402
-    TERMINAL, WAITING, advance, escalate, git, require_slot, running, sync)
+    TERMINAL, WAITING, advance, check_rejectable, escalate, git, head, locally_merged, refresh_skills,
+    require_slot, running, sync)
 
 BIN = Path(__file__).resolve().parent
 
@@ -63,21 +74,10 @@ def slugify(title, task_key=None):
     return "-".join(words) or "request"
 
 
-def resolve_skills():
-    """The skill catalog, the factory's selection rules, and the library roots, as absolute paths."""
-    skills = config().get("skills", {})
-    catalog = expand(skills.get("catalog", ".ai/skills/catalog.md"))
-    require(catalog.is_file(), f"the skill catalog {catalog} doesn't exist: install the shared skills "
-                               "or set skills.catalog in factory/config.json")
-    require(SELECTION.is_file(), f"the factory's skill selection {SELECTION} is missing: reinstall the factory")
-    roots = [catalog.parent] + [expand(r) for r in skills.get("roots", [])]
-    unique = list(dict.fromkeys(str(r) for r in roots if r.is_dir()))
-    return {"catalog": str(catalog), "selection": str(SELECTION), "roots": unique}
-
-
 def cmd_create(args):
     parser = argparse.ArgumentParser(prog="job create")
     parser.add_argument("title")
+    parser.add_argument("--base")
     parser.add_argument("--source")
     parser.add_argument("--key")
     parser.add_argument("--url")
@@ -99,7 +99,11 @@ def cmd_create(args):
             require(parsed.key and re.fullmatch(r"[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*", parsed.key),
                     "Mitarbo jobs require --key with hyphen-separated letters and digits")
         source = {"provider": parsed.source, "key": parsed.key, "url": parsed.url}
-    skills = resolve_skills()
+    base = parsed.base or config()["base_branch"]
+    require(any(run(["git", "rev-parse", "--verify", "--quiet", ref], check=False).returncode == 0
+                for ref in (f"refs/heads/{base}", f"refs/remotes/origin/{base}")),
+            f"there is no branch {base!r} to build on")
+    skills = skill_paths()
     knowledge = learning.knowledge_relative()
     jobs_dir().mkdir(parents=True, exist_ok=True)
     numbers = [int(p.name.split("-", 1)[0]) for p in jobs_dir().iterdir()
@@ -110,7 +114,7 @@ def cmd_create(args):
     job_dir(job_id).mkdir()
     job = {
         "id": job_id, "title": parsed.title.strip(), "source": source,
-        "pr": None, "pr_url": None,
+        "pr": None, "pr_url": None, "base": base, "delivery": None, "fork": None,
         "branch": f"factory/{job_id}",
         "worktree": str(repo() / ".worktrees" / job_id),
         "stage": "queued", "round": 0, "round_limit": config()["max_rounds"], "round_base": None,
@@ -128,7 +132,7 @@ def cmd_queue():
     """Local queue only. New work is explicitly submitted with `job create`."""
     jobs = all_jobs()
     for j in jobs:
-        if j["stage"] not in TERMINAL and j["pr"] and github.pr_state(j) == "MERGED":
+        if j["stage"] not in TERMINAL and merged_by_hand(j):
             save(advance(sync(j), "merged"))
     limit = config()["concurrency"]
     slots = limit - len(running(jobs))
@@ -144,7 +148,9 @@ def cmd_queue():
             waiting.append((action, j["id"], stage, note))
         elif stage in WAITING:
             note = "answer the intake questions with job answer" if stage == "needs-info" else (
-                f"merge PR #{j['pr']}, or give feedback" if j["pr"] else "give feedback")
+                f"merge PR #{j['pr']}, or give feedback" if j["pr"] else
+                f"merge {j['branch']} into {base_branch(j)}, or give feedback" if delivery(j) == "local"
+                and j["round"] else "give feedback")
             waiting.append(("wait", j["id"], stage, note))
         else:
             rows.append(("resume", j["id"], stage, f"round {j['round']}"))
@@ -152,14 +158,23 @@ def cmd_queue():
         print("\t".join(str(c) for c in row))
 
 
+def merged_by_hand(job):
+    """A person merged the job outside the factory: its PR on GitHub, or its branch locally."""
+    if delivery(job) == "local":
+        return locally_merged(job)
+    return bool(job["pr"]) and github.pr_state(job) == "MERGED"
+
+
 def cmd_merge(job):
     sync(job)
     if job["stage"] == "approve":
         save(advance(job, "merging"))
     require(job["stage"] == "merging", f"{job['id']} is in {job['stage']}, not approve or merging")
-    if job["pr"] and github.pr_state(job) == "MERGED":
+    local = delivery(job) == "local"
+    done = f"merged {job['branch']} into {base_branch(job)}" if local else f"merged PR #{job['pr']}"
+    if merged_by_hand(job):
         save(advance(sync(job), "merged"))
-        print(f"{job['id']}: merged PR #{job['pr']}")
+        print(f"{job['id']}: {done}")
         return
 
     def fail(why):
@@ -167,27 +182,67 @@ def cmd_merge(job):
         save(advance(sync(job), "needs-human"))
         print(f"{job['id']}: needs-human: {why.splitlines()[0]}")
 
-    base = base_branch()
-    git(job, "fetch", "origin", base)
-    merged = git(job, "merge", "--no-edit", f"origin/{base}", check=False)
-    if merged.returncode != 0:
+    base = base_branch(job)
+    if not local:
+        git(job, "fetch", "origin", base)
+    synced = git(job, "merge", "--no-edit", base if local else f"origin/{base}", check=False)
+    if synced.returncode != 0:
         git(job, "merge", "--abort", check=False)
-        return fail(f"The branch conflicts with {base}:\n\n```\n{merged.stdout.strip()}\n```")
+        return fail(f"The branch conflicts with {base}:\n\n```\n{synced.stdout.strip()}\n```")
     gate = subprocess.run([str(BIN / "gate"), job["id"], "--merge"], capture_output=True, text=True)
     if gate.returncode != 0:
         return fail(f"The gate failed after syncing with {base}. "
                     f"See round-{job['round']}/merge-checks.md.\n\n{(gate.stdout or gate.stderr).strip()}")
     try:
-        git(job, "push", "origin", job["branch"])
-        if github.pr_is_draft(job):
-            github.gh("pr", "ready", str(job["pr"]))
-        github.gh("pr", "merge", str(job["pr"]), f"--{config()['merge_method']}")
+        if local:
+            merge_locally(job)
+        else:
+            git(job, "push", "origin", job["branch"])
+            if github.pr_is_draft(job):
+                github.gh("pr", "ready", str(job["pr"]))
+            github.gh("pr", "merge", str(job["pr"]), f"--{config()['merge_method']}")
     except Refused as e:
         return fail(f"The merge failed:\n\n```\n{e}\n```")
-    # GitHub may already have deleted the branch on merge.
-    run(["git", "push", "origin", "--delete", job["branch"]], check=False)
+    if not local:
+        # GitHub may already have deleted the branch on merge.
+        run(["git", "push", "origin", "--delete", job["branch"]], check=False)
     save(advance(sync(job), "merged"))
-    print(f"{job['id']}: merged PR #{job['pr']}")
+    print(f"{job['id']}: {done}")
+
+
+def base_checkout(base):
+    """The worktree that has `base` checked out, if any."""
+    path = None
+    for line in run(["git", "worktree", "list", "--porcelain"]).stdout.splitlines():
+        if line.startswith("worktree "):
+            path = line.split(" ", 1)[1]
+        elif line == f"branch refs/heads/{base}":
+            return path
+    return None
+
+
+def merge_locally(job):
+    """Merge the synced job branch into the local base branch with a merge commit.
+
+    When the base is checked out (usually the main checkout), merge there so its
+    files follow, and only if it has no uncommitted changes. Otherwise write the
+    merge commit directly; the synced branch already holds the merged tree.
+    """
+    base, tip = base_branch(job), head(job)
+    message = f"Merge {job['branch']}: {job['title']}"
+    require(run(["git", "merge-base", "--is-ancestor", base, tip], check=False).returncode == 0,
+            f"{job['branch']} doesn't contain {base}; sync it first")
+    checkout = base_checkout(base)
+    if checkout:
+        dirty = run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=checkout).stdout.strip()
+        require(not dirty, f"{checkout} has {base} checked out with uncommitted changes. "
+                           f"Commit or stash them, then merge {job['branch']} into {base} yourself")
+        run(["git", "merge", "--no-ff", "--no-edit", "-m", message, job["branch"]], cwd=checkout)
+        return
+    old = run(["git", "rev-parse", base]).stdout.strip()
+    tree = run(["git", "rev-parse", f"{tip}^{{tree}}"]).stdout.strip()
+    commit = run(["git", "commit-tree", tree, "-p", old, "-p", tip, "-m", message]).stdout.strip()
+    run(["git", "update-ref", f"refs/heads/{base}", commit, old])
 
 
 def cmd_feedback(job, text):
@@ -205,14 +260,22 @@ def cmd_feedback(job, text):
     print(f"{job['id']}: feedback-{k}.md, {where}")
 
 
-def cmd_reject(job, text):
-    require(job["stage"] in WAITING | {"queued"},
-            f"{job['id']} is in {job['stage']}, not queued, needs-info or needs-human")
+def cmd_reject(args, text):
+    parser = argparse.ArgumentParser(prog="job reject")
+    parser.add_argument("job")
+    parser.add_argument("--force", action="store_true", help="discard uncommitted changes in the worktree")
+    parsed = parser.parse_args(args)
+    job = resolve(parsed.job)
+    check_rejectable(job, parsed.force)
     require(text.strip(), "no reason on stdin")
     (job_dir(job["id"]) / "rejection.md").write_text(
         f"REJECTED\n\nBy the operator while the job was {job['stage']}.\n\n{text.strip()}\n")
-    save(advance(sync(job), "rejected"))
+    job = advance(sync(job), "rejected")
+    save(job)
     print(f"{job['id']}: rejected")
+    if job.get("kept_branch"):
+        print(f"kept {job['kept_branch']}: it has commits {base_branch(job)} doesn't. Delete it with "
+              f"`git branch -D {job['kept_branch']}` once nothing on it is needed.")
 
 
 def cmd_answer(job, text):
@@ -249,13 +312,19 @@ def cmd_summary(args):
         source = j.get("source") or {}
         origin = source.get("key") or source.get("provider") or "description"
         rows.append((j["id"], origin, j["stage"], str(j["round"]),
-                     f"#{j['pr']}" if j["pr"] else "-", j.get("doc") or "-",
-                     f"${j['cost_usd']:.2f}", short_tokens(j.get("tokens", 0)), elapsed(j)))
+                     f"#{j['pr']}" if j["pr"] else ("local" if delivery(j) == "local" else "-"),
+                     j.get("doc") or "-",
+                     cost_label(j["cost_usd"], j.get("unpriced_models")), short_tokens(j.get("tokens", 0)),
+                     elapsed(j)))
     widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
     for r in rows:
         print("  ".join(c.ljust(w) for c, w in zip(r, widths, strict=True)).rstrip())
-    print(f"total ${sum(j['cost_usd'] for j in jobs):.2f} API-equivalent for models priced in config.json, "
+    unpriced = sorted({m for j in jobs for m in j.get("unpriced_models") or []})
+    total = cost_label(sum(j["cost_usd"] for j in jobs), unpriced)
+    print(f"total {total} API-equivalent for models priced in config.json, "
           f"{short_tokens(sum(j.get('tokens', 0) for j in jobs))} tokens (Claude Code and Codex subagents)")
+    if unpriced:
+        print(f"unpriced: {', '.join(unpriced)}; add them to prices_usd_per_mtok in factory/config.json")
 
 
 def cmd_init(args):
@@ -272,6 +341,8 @@ def cmd_advance(arg, stage):
     job = advance(sync(job), stage)
     save(sync(job))
     print(f"{job['id']}: {job['stage']} (round {job['round']})")
+    if job.get("stopped_servers"):
+        print(f"{job['id']}: stopped servers left in the worktree: {', '.join(job['stopped_servers'])}")
 
 
 def cmd_sync(arg):
@@ -284,6 +355,8 @@ def cmd_sync(arg):
 def cmd_header(arg, role=None):
     job = resolve(arg)
     requests.ensure_request(job)
+    if refresh_skills(job):
+        save(job)
     print(prompt_header(job, role))
 
 
@@ -297,7 +370,7 @@ COMMANDS = {
     ("merge", 1): lambda a: cmd_merge(resolve(a[0])),
     ("answer", 1): lambda a: cmd_answer(resolve(a[0]), sys.stdin.read()),
     ("feedback", 1): lambda a: cmd_feedback(resolve(a[0]), sys.stdin.read()),
-    ("reject", 1): lambda a: cmd_reject(resolve(a[0]), sys.stdin.read()),
+    ("reject", None): lambda a: cmd_reject(a, sys.stdin.read()),
     ("agents", 2): lambda a: cmd_agents(sync(resolve(a[0])), a[1]),
     ("sync", 1): lambda a: cmd_sync(a[0]),
     ("summary", None): lambda a: cmd_summary(a),

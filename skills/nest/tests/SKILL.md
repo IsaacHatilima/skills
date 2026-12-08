@@ -14,6 +14,7 @@ Use the project's runner and layout. `@nestjs/testing` works with Jest and Vites
 - Named `*.spec.ts`, for example under `tests/unit/` mirroring `src/`. They use no database and no network.
 - Build the action with `Test.createTestingModule({ providers: [CreateProjectService, { provide: CreateProjectRepository, useValue: fake }] })` and `module.get()`, so injection tokens are exercised. Actions never touch the database (see `actions`), so faking their repositories is enough.
 - A fake keeps the real contract: the same return shapes, `null` where the real one returns `null`, and the same errors.
+- An action's unit test is the only place that fakes code the project owns, so each branch is cheap to cover; this is where it wins over `typescript/best-practices`'s "don't mock what you can run". Every write and read still gets an e2e test with real repositories and the real database, and nothing else fakes an owned class.
 - Schema tests parse the Zod schema directly (see `dtos`).
 - Request-scoped providers need `await module.resolve()`; `module.get()` throws for them.
 
@@ -23,6 +24,17 @@ Use the project's runner and layout. `@nestjs/testing` works with Jest and Vites
 - Build the app from `AppModule`, call the same HTTP setup function as `main.ts`, then `await app.init()`. Close it in `afterAll`.
 - Override only external boundaries with `.overrideProvider()`: mail, payments, storage, and queues through `getQueueToken('projects')`. Keep actions, repositories, guards, and the database real.
 - Assert the status, envelope, and error `code` (see `api-responses`, `security`).
+- One e2e test fetches `/docs-json` and checks the feature's routes are in it (see `api-responses`):
+
+  ```ts
+  it('serves the API docs with the projects routes', async () => {
+    const response = await request(app.getHttpServer()).get('/docs-json').expect(200);
+
+    expect(response.body.paths['/projects'].post.responses).toHaveProperty('201');
+    expect(response.body.paths['/projects'].post.responses).toHaveProperty('409');
+    expect(response.body.paths['/projects/{id}'].patch).toBeDefined();
+  });
+  ```
 - Use a dedicated test database from `.env.test`, never a development or shared one. Global setup applies the real migrations, with `migrate()` from `drizzle-orm/node-postgres/migrator` (or `prisma migrate deploy` on Prisma). Truncate every application table between tests with one `truncate table … cascade`; Drizzle's migration journal lives in the separate `drizzle` schema, and Prisma's `_prisma_migrations` table must be skipped.
 - Run database suites serially, with Jest's `--runInBand` or Vitest's `fileParallelism: false`, because each one truncates the same database. A second checkout of the project, such as a git worktree, runs them against its own database name, never the main checkout's, or the two truncate each other's rows.
 
@@ -53,7 +65,7 @@ beforeAll(async () => {
     .useValue(queue)
     .compile();
   app = moduleRef.createNestApplication();
-  configureHttpApp(app);
+  configureHttpApp(app, { NODE_ENV: 'test' });
   await app.init();
 });
 
@@ -71,6 +83,6 @@ it('rejects an owner id in the body', async () => {
 });
 ```
 
-`configureHttpApp` is the setup `main.ts` calls, and `signIn` is a shared helper that returns an access token.
+`configureHttpApp` is the setup `main.ts` calls (with the validated environment there), and `signIn` is a shared helper that returns an access token.
 
 Adapted in part from [nestjs-best-practices](https://github.com/IsaacHatilima/agent-nestjs-skills/tree/main/skills/nestjs-best-practices) (MIT).

@@ -1,14 +1,24 @@
 """Job folders, job.json, and the first lines and sections agents leave in their files."""
 
 import fcntl
+import hashlib
 import json
 import re
 from contextlib import contextmanager
 from datetime import datetime, timezone
 
-from .project import Refused, base_branch, config, jobs_dir, repo
+from .project import (Refused, base_ref, browser_command, checks_command, config, delivery,
+                      job_database, jobs_dir, repo, tools)
 
-ROLE_PORT_OFFSETS = {"builder": 0, "ux": 1, "ui": 2}
+DELIVERY_NOTE = {
+    "github": "github (push the branch and open a draft PR)",
+    "local": "local (no remote: commit on the branch, never push or open a PR)",
+    None: "chosen when intake accepts the job",
+}
+
+# Every role that may start the app gets its own port in the job's block, and its port + 5 for an API.
+ROLE_PORT_OFFSETS = {"builder": 0, "ux": 1, "ui": 2, "security": 3, "code": 4}
+BROWSER_ROLES = {"builder", "ux", "ui"}
 
 _locks = {}
 
@@ -32,8 +42,9 @@ def load(job_id):
     return json.loads(path.read_text())
 
 
-def read(job_id):
-    """Read a job without its lock: for the gate, which `job merge` runs while holding it."""
+def read(arg):
+    """Read a job, by id or number, without its lock: for the gate, which `job merge` runs while holding it."""
+    job_id = job_id_of(arg)
     path = job_dir(job_id) / "job.json"
     if not path.exists():
         raise Refused(f"no job {job_id}")
@@ -56,16 +67,21 @@ def all_jobs(lock=True):
     return [get(p.name) for p in sorted(jobs_dir().iterdir()) if (p / "job.json").exists()]
 
 
-def resolve(arg):
-    """A job by id (004-dark-mode) or local sequence number (4)."""
+def job_id_of(arg):
+    """The full id of a job given by id (004-dark-mode) or local sequence number (4)."""
     if arg.isdigit():
-        matches = [j for j in all_jobs(lock=False) if int(j["id"].split("-", 1)[0]) == int(arg)]
+        matches = [j["id"] for j in all_jobs(lock=False) if int(j["id"].split("-", 1)[0]) == int(arg)]
         if not matches:
             raise Refused(f"no job numbered {arg}")
-        return load(matches[0]["id"])
+        return matches[0]
     if not re.fullmatch(r"[0-9]+-[a-z0-9-]+", arg):
         raise Refused(f"invalid job id {arg!r}")
-    return load(arg)
+    return arg
+
+
+def resolve(arg):
+    """A job by id (004-dark-mode) or local sequence number (4)."""
+    return load(job_id_of(arg))
 
 
 @contextmanager
@@ -114,8 +130,26 @@ def reviewers(job):
 
 
 def port(job, role):
+    return job_ports(job)[ROLE_PORT_OFFSETS[role]]
+
+
+def job_ports(job):
+    """Every port this job's agents may use: its own block of `ports.step`."""
     ports = config()["ports"]
-    return ports["base"] + ports["step"] * int(job["id"][:3]) + ROLE_PORT_OFFSETS[role]
+    start = ports["base"] + ports["step"] * int(job["id"][:3])
+    return range(start, start + ports["step"])
+
+
+def browser_session(job, role):
+    """The browser session for one role of one job, unique across projects on this machine.
+
+    Browser sessions are global per user and job ids restart at 001 in every project, so the
+    name carries the project folder's name and a short hash of its path.
+    """
+    root = repo()
+    name = re.sub(r"[^a-z0-9]+", "-", root.name.lower()).strip("-") or "project"
+    tag = hashlib.sha1(str(root).encode()).hexdigest()[:6]
+    return f"{name}-{tag}-{job['id']}-{role}"
 
 
 def prompt_header(job, role=None):
@@ -130,10 +164,11 @@ def prompt_header(job, role=None):
         f"Main checkout: {repo()}.",
         f"Worktree: {job['worktree']}.",
         f"Branch: {job['branch']}.",
-        f"Base: origin/{base_branch()}.",
+        f"Base: {base_ref(job)}.",
+        f"Delivery: {DELIVERY_NOTE[delivery(job)]}.",
         f"Request: {job_dir(job['id']) / 'request.md'}.",
         f"Knowledge root: {knowledge_root(job)}/.",
-        f"Learning skill: {lesson_skill or 'unavailable (knowledge/learning)' }.",
+        f"Learning skill: {lesson_skill or 'none installed, so skip lessons'}.",
     ]
     source = job.get("source") or {}
     if source.get("key"):
@@ -145,8 +180,18 @@ def prompt_header(job, role=None):
         f"Skill selection: {skills['selection']}.",
         f"Skill roots: {', '.join(skills['roots']) or 'none'}.",
     ]
+    commands = tools()
+    if commands:
+        parts.append("Tools: " + "; ".join(f"{name} = {cmd}" for name, cmd in sorted(commands.items())) + ".")
+    parts.append(f"Browser command: {browser_command()}.")
+    database = job_database(job)
+    if database:
+        parts.append(f"Job database: {database}.")
+    parts.append(f"Checks command: {checks_command(job)}.")
     if role:
         if role not in ROLE_PORT_OFFSETS:
             raise Refused(f"no port for {role!r}; use one of {', '.join(ROLE_PORT_OFFSETS)}")
         parts.append(f"Port: {port(job, role)}.")
+        if role in BROWSER_ROLES:
+            parts.append(f"Browser session: {browser_session(job, role)}.")
     return " ".join(parts)
