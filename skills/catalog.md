@@ -62,7 +62,6 @@ Laravel 13 conventions, including React and Inertia inside a Laravel app (`larav
 | laravel-php/eloquent-strictness | `laravel-php/eloquent-strictness/SKILL.md` | Enabling Eloquent strict mode, or when fixing a lazy-loading, missing-attribute, or discarded-attribute violation or an N+1 query. |
 | laravel-php/enums | `laravel-php/enums/SKILL.md` | Adding or changing a PHP enum used by a Laravel model, or its stored values, labels, validation, or select options. |
 | laravel-php/frontend | `laravel-php/frontend/SKILL.md` | Adding or changing React or Inertia pages, page props, Wayfinder routes, forms, or shared UI in a Laravel application's resources/js. |
-| laravel-php/insights | `laravel-php/insights/SKILL.md` | Adding or running PHP Insights in a Laravel application, or when Insights reports a finding. |
 | laravel-php/jobs | `laravel-php/jobs/SKILL.md` | Adding or reviewing Laravel queued jobs, listeners, or background work such as exports, reports, webhooks, imports, and notifications, or when a request is slow because it does work the user doesn't need to wait for. |
 | laravel-php/migrations | `laravel-php/migrations/SKILL.md` | Adding or changing a Laravel migration, table, column, index, foreign key, or schema backfill. |
 | laravel-php/models | `laravel-php/models/SKILL.md` | Creating or changing an Eloquent model, or its casts, relationships, scopes, fillable columns, or PHPDoc properties. |

@@ -24,7 +24,6 @@ Select by the code actually changed, and choose the skills whose documented scop
 | `laravel-php/tests` | spec-writer, builder, reviewer-code |  | Any behaviour change: which Pest unit, feature, action, repository, HTTP and browser tests it needs. |
 | `laravel-php/security` | builder, reviewer-security, approver |  | Authorization, policies, authentication, API tokens, CORS, CSRF exceptions, uploads, raw queries, HTML output, rate limits or production configuration change. Reviewer-security reads it for every reviewed change. |
 | `laravel-php/phpstan` | builder, reviewer-code |  | Any PHP code changes in a project that runs PHPStan or Larastan. |
-| `laravel-php/insights` | builder, reviewer-code |  | Any PHP code changes in a project that runs PHP Insights. |
 
 ## Project skills
 
