@@ -79,7 +79,7 @@ NestJS conventions for Drizzle and Zod, with the per-action file layout domain-d
 | Skill id | Canonical path | Use when |
 |---|---|---|
 | nest/actions | `nest/actions/SKILL.md` | Creating or reviewing a NestJS class that runs one business operation: its typed input, actor, transaction, side effects, and return value. |
-| nest/api-responses | `nest/api-responses/SKILL.md` | Changing the NestJS response envelope, exception filter, error codes, or paginated output, or how validation, auth, database, and unexpected errors reach the client. |
+| nest/api-responses | `nest/api-responses/SKILL.md` | Adding or changing a NestJS route's Swagger docs, or the response envelope, exception filter, error codes, or paginated output, or how validation, auth, database, and unexpected errors reach the client. |
 | nest/architecture | `nest/architecture/SKILL.md` | Adding a NestJS feature or module, deciding where code belongs, sharing providers, fixing dependency-resolution or circular-import errors, using events, or setting up config validation, logging, and shutdown. |
 | nest/controllers | `nest/controllers/SKILL.md` | Adding or changing a NestJS controller or route, wiring DTOs, pipes, and guards, choosing an HTTP method or status, or reading the actor. |
 | nest/database | `nest/database/SKILL.md` | Setting up the Drizzle module, changing schema conventions, writing repository queries, fixing N+1 queries or over-fetching, using transactions, translating database errors, or paginating. |

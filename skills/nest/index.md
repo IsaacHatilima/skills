@@ -14,7 +14,7 @@ Select by the code actually changed, and choose the skills whose documented scop
 | `nest/actions` | spec-writer, builder, reviewer-code |  | A service that runs one business operation changes. |
 | `nest/database` | spec-writer, builder, reviewer-code |  | The database module, a schema table, a repository query or write, a transaction, error translation or pagination changes. |
 | `nest/migrations` | spec-writer, builder, reviewer-code |  | A table, column, index, relation or constraint changes, or a backfill or migration run is needed. |
-| `nest/api-responses` | spec-writer, builder, reviewer-code, reviewer-security |  | The response envelope, interceptor, exception filter, error codes or paginated output changes, or a new error reaches the client. |
+| `nest/api-responses` | spec-writer, builder, reviewer-code, reviewer-security |  | A route is added or changed (its Swagger docs), or the response envelope, interceptor, exception filter, error codes, paginated output or API docs setup changes, or a new error reaches the client. |
 | `nest/jobs` | spec-writer, builder, reviewer-code |  | BullMQ queues, processors, recurring jobs or other background work change. |
 | `nest/tests` | spec-writer, builder, reviewer-code |  | Any behaviour change: which unit and e2e tests it needs, provider overrides and the isolated test database. |
 | `nest/security` | builder, reviewer-security, approver |  | Authentication or permission guards, public routes, ownership and tenant scoping, rate limits, CORS and helmet, tokens, passwords or secrets change. Reviewer-security reads it for every reviewed change. |
@@ -30,7 +30,7 @@ The official NestJS skills (`nestjs`, `nestjs-feature`, `nestjs-auth`, `nestjs-d
 | `nestjs-auth` | `security` and `controllers`, for sign-in, sessions, tokens, API keys and permissions |
 | `nestjs-data` | `database`, `migrations` |
 | `nestjs-testing` | `tests` |
-| `nestjs-production` | `architecture`, `security` and `jobs`, for config, logging, health checks, rate limits, OpenAPI, shutdown and queues |
+| `nestjs-production` | `architecture`, `security` and `jobs`, for config, logging, health checks, rate limits, shutdown and queues; `api-responses`, for the Swagger setup |
 | `drizzle` (Drizzle's own, from the project's `drizzle-kit skills`) | `database` and `migrations`, for drizzle-kit commands, the migrations folder, rename hints and branch conflicts |
 
 Where an official skill and a `nest` skill differ, the `nest` skill wins: it records the project's layout (one class per action in each layer, as domain-driver generates), actions over repositories, and the `{ success, data, error }` envelope, which the official skills' general advice doesn't know. The official skills win on what the `nest` skills don't cover, such as Server-Sent Events, observability and health checks. Project guidance (`AGENTS.md`, `CLAUDE.md`) wins over both.
@@ -68,4 +68,5 @@ A Nest app scaffolds each new feature with `domain-driver`. Run it through the h
 
 - **Layout.** domain-driver lays a feature out as `controllers/`, `services/`, `repositories/`, `schemas/`, `dto/` and `types/`, one file per action in each. Its one-class-per-action layers are the architecture, even where the official skills put a feature in one controller and one service: never ask to collapse them; judge what each file holds.
 - **Scaffold.** Any generated file the feature doesn't use is a finding, such as an unrouted standard action, an empty repository, or an unused schema or DTO.
+- **API docs.** Every app serves Swagger at `/docs` outside production. A route without `@ApiEnvelope()` for its success and failure statuses, a hand-written `@ApiBody`, `@ApiProperty` or envelope that repeats a schema, Swagger decorators with no `SwaggerModule.setup()` serving them, or a feature with no test that `/docs-json` lists its routes is a finding (see `nest/api-responses`).
 - **Access control.** The enforcement points are the global authentication guard and its `@Public()` opt-out, the permission guards and decorators on the controller, and the owner or tenant id the action passes to every repository query (see `nest/security`). A Node service without Nest enforces the same in its middleware and route handlers: a route registered outside the authenticated router is a finding.

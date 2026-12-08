@@ -39,6 +39,6 @@ In "Nest can't resolve dependencies of X (?, …)", the `?` marks the missing pa
 - Validate the environment at boot with a Zod schema (`ConfigModule.forRoot({ validate })`), so a missing or invalid variable stops startup. Inject the typed result; application code never reads `process.env`.
 - Log through Nest's `Logger` with a class context, never `console.log`. Log ids, never tokens, passwords, request bodies, or personal data.
 - Call `app.enableShutdownHooks()` in `main.ts`, and close the database pool, Redis, and workers in `onModuleDestroy` or `onApplicationShutdown`. Lifecycle hooks `await` their work.
-- Put helmet, CORS, and proxy trust in one function that `main.ts` and the e2e tests both call (see `security`, `tests`).
+- Put helmet, CORS, proxy trust and the Swagger docs in one function that `main.ts` and the e2e tests both call (see `security`, `api-responses`, `tests`).
 
 Adapted in part from [nestjs-best-practices](https://github.com/IsaacHatilima/agent-nestjs-skills/tree/main/skills/nestjs-best-practices) (MIT).

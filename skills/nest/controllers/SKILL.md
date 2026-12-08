@@ -28,7 +28,7 @@ Applies to: `src/**/controllers/*.controller.ts`. Project guidance and existing 
 
 - Authentication is global (see `security`). Open a route with `@Public()`, and apply the project's `@Throttle()` presets to credential and email routes.
 - Put permission decorators on the class or method, never permission checks in the handler.
-- Document with `@ApiTags`, `@ApiBearerAuth`, and the project's response decorator built from the output schema.
+- Document every route for the Swagger docs: `@ApiTags`, `@ApiBearerAuth` on authenticated controllers, and `@ApiEnvelope()` with the success status, the output schema and the failure statuses. Request schemas come from the validation schema, never a hand-written `@ApiBody` (see `api-responses`).
 
 ## Example
 
@@ -40,16 +40,17 @@ export class CreateProjectController {
   constructor(private readonly service: CreateProjectService) {}
 
   @Post()
+  @ApiEnvelope(HttpStatus.CREATED, ProjectSchema, [HttpStatus.BAD_REQUEST, HttpStatus.UNAUTHORIZED, HttpStatus.CONFLICT])
   handle(@CurrentAuth() auth: AuthPrincipal, @Body() body: CreateProjectDto): Promise<Project> {
     return this.service.handle(auth, body);
   }
 }
 ```
 
-`CurrentAuth` returns the principal that the authentication guard attached to the request.
+`CurrentAuth` returns the principal that the authentication guard attached to the request. `ApiEnvelope` and `ProjectSchema` come from `src/common/api-envelope.decorator.ts` and the feature's `schemas/Project.schema.ts` (see `api-responses`, `dtos`).
 
 ## Verify
 
-E2e tests (see `tests`) cover the status and envelope, a 400 for an unknown or invalid field, a 401 without a token, and a 404 for another tenant's record.
+E2e tests (see `tests`) cover the status and envelope, the route in `/docs-json`, a 400 for an unknown or invalid field, a 401 without a token, and a 404 for another tenant's record.
 
 Adapted in part from [nestjs-best-practices](https://github.com/IsaacHatilima/agent-nestjs-skills/tree/main/skills/nestjs-best-practices) (MIT).
