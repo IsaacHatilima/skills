@@ -290,6 +290,29 @@ class InstallTest(unittest.TestCase):
             self.assertNotIn("| `factory` |", text)
         self.assertTrue((self.project / "AGENTS.md").read_text().startswith("# App\n\nRun cargo test.\n\n<!-- skills:start -->"))
 
+    def test_the_block_s_id_example_comes_from_the_installed_skills(self):
+        cases = (
+            (["laravel-php-models", "laravel-php-controllers"],
+             "maps a skill id such as `laravel-php/models` to its folder, `laravel-php-models` "
+             "(and `quality/review` to `quality-review`);"),
+            (["laravel-php-controllers"],
+             "maps a skill id such as `laravel-php/controllers` to its folder, `laravel-php-controllers` "
+             "(and `quality/review` to `quality-review`);"),
+            (["all"],
+             "maps a skill id such as `laravel-rust/models` to its folder, `laravel-rust-models` "
+             "(and `quality/review` to `quality-review`);"),
+            (["planning-brainstorming"],
+             "maps a skill id such as `planning/brainstorming` to its folder, `planning-brainstorming`;"),
+        )
+        for selection, expected in cases:
+            project = self.tmp / ("app-" + "-".join(selection))
+            project.mkdir()
+            self.install(*selection, "--project", str(project))
+            text = (project / "AGENTS.md").read_text()
+            self.assertIn(expected, text, selection)
+            if "all" not in selection:
+                self.assertNotIn("laravel-rust", text, selection)
+
     def test_the_block_heading_does_not_repeat_the_project_s_own_skills_heading(self):
         (self.project / "AGENTS.md").write_text("# App\n\n## Skills\n\nThe official skills.\n")
         self.install("all", "--project", str(self.project))
