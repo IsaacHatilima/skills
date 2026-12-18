@@ -11,11 +11,13 @@ Use the project's `writing-laravel-go-apps` and `database-and-models` with the i
 
 ## Create and show
 
-In `handlers/posts/actions/create_post_action.go` use `package actions` and import `context`, `fmt`, `go.laravel.com/model` and the app's `models` package. The actor ID comes from the authenticated user. Only the title comes from the form.
+When the caller already has the authenticated user, pass that `*models.User` directly to the action. Treat it as read-only. Derive ownership and query scope from the same model inside the action. This keeps the signature independent of the key type and avoids loading the user again.
+
+In `handlers/posts/actions/create_post_action.go` use `package actions` and import `context`, `fmt`, `go.laravel.com/model` and the app's `models` package. Here the owner is the signed-in user and only the title comes from the form.
 
 ```go
-func CreatePost(ctx context.Context, userID int64, title string) (models.Post, error) {
-	post := models.Post{UserID: userID, Title: title}
+func CreatePost(ctx context.Context, user *models.User, title string) (models.Post, error) {
+	post := models.Post{UserID: user.ID, Title: title}
 	if err := model.Create(ctx, &post); err != nil {
 		return models.Post{}, fmt.Errorf("create post: %w", err)
 	}
@@ -26,7 +28,11 @@ func CreatePost(ctx context.Context, userID int64, title string) (models.Post, e
 
 For several fields, use a small action-owned parameter type and map the accepted fields explicitly. Keep caller-supplied values distinct from the trusted owner or parent. Never pass a request, a whole client-populated model or an unrestricted update map.
 
-In `get_post_action.go` the handler has already bound the post and checked access. Return just what the page needs. A pure projection needs neither a context nor a second read.
+Follow the relationship's stored key. With `posts.user_id` referencing `users.id`, `user.ID` works for integers, UUIDs and ULIDs as long as `Post.UserID` has the matching type. Binding a route by slug leaves that relationship unchanged. When the actor acts for another owner, pass the authorized owner separately.
+
+For an operation whose callers only have a trusted key and need no other user data, accept the model's actual key type. Avoid a database read solely to construct an argument.
+
+In `get_post_action.go` the handler has already bound the post and checked access. Return just what the page needs. A pure projection needs neither a context nor a second read. Match `PostDetails.ID` to `Post.ID`, which is numeric in this example and independent of the user's key.
 
 ```go
 type PostDetails struct {
@@ -44,8 +50,8 @@ func GetPost(post models.Post) PostDetails {
 In `list_posts_action.go` take the `pagination.Page` and sort returned by `validation.ReadListPosts`. Keep filter parsing and defaults in `list_posts_validation.go`. The following imports `context`, `fmt`, `net/url`, `go.laravel.com/model`, `go.laravel.com/pagination` and the app's `models`.
 
 ```go
-func ListPosts(ctx context.Context, userID int64, sort string, page pagination.Page) (*pagination.Paginator[models.Post], error) {
-	query := model.Query[models.Post]().WhereEq("user_id", userID)
+func ListPosts(ctx context.Context, user *models.User, sort string, page pagination.Page) (*pagination.Paginator[models.Post], error) {
+	query := model.Query[models.Post]().WhereEq("user_id", user.ID)
 	if sort == "title" {
 		query = query.OrderBy("title").OrderBy("id")
 	} else {

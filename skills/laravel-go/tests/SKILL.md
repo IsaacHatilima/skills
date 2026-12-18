@@ -51,7 +51,7 @@ func TestPostCreationUsesTheSignedInOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	if post.UserID != owner.ID || post.Title != "First post" {
-		t.Fatalf("unexpected owner %d or title %q", post.UserID, post.Title)
+		t.Fatalf("unexpected owner %v or title %q", post.UserID, post.Title)
 	}
 	response.AssertRedirectToRoute("posts.show", &post).
 		AssertOK().AssertInertia("Posts/Show").

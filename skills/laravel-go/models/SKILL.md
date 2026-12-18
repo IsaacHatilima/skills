@@ -27,7 +27,8 @@ type Post struct {
 }
 ```
 
-- Match the actual primary and foreign key types. For UUID or ULID keys check how the installed framework generates or parses the key. Reflect the same type in routes, actions, fixtures and frontend props.
+- Match `Post.UserID` to `User.ID` and the corresponding database columns. For a `uuid.UUID` user key both fields use `uuid.UUID`. For a string ULID both use `string`, with `db:",ulid"` on the generated primary key only. For a slug stored as the primary key, assign the string to `User.ID` when creating the user. Check `AuthIdentifier()` and factories when changing user key types.
+- A route like `/users/{user:slug}` looks up a user by slug. If `posts.user_id` references `users.id`, still use `user.ID` for ownership. If the schema explicitly references `users.slug`, use the matching field for writes, filters and policy checks, and declare the relationship keys, for example `model:"belongs_to,foreign_key=user_slug,owner_key=slug"`.
 - Use pointers for nullable columns and `db:",default"` when inserts can rely on database defaults. Test a valid zero value separately from an omitted default. Use `numeric.Decimal` for exact decimal columns.
 - Keep `json:"-"` on passwords, remember tokens, hashes and other secrets. Use a projection when different audiences should see different fields. Check loaded relationships for fields the parent cannot disclose.
 - For a closed business choice use a named Go type with constants for stable stored values. Keep labels and selectable options next to that type. A named string alone still accepts unknown values. Validate allowed choices at the boundary and enforce the invariant for other writers.

@@ -45,7 +45,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	post, err := actions.CreatePost(r, models.CurrentUser(r).ID, input.Title)
+	post, err := actions.CreatePost(r, models.CurrentUser(r), input.Title)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -70,7 +70,7 @@ func Show(r *web.Request) *web.Response {
 }
 ```
 
-- A protected route makes `models.CurrentUser(r)` available. When creation also requires a membership or role, authorize before reading the form. For updates bind and authorize first, then call the reader and action.
+- On a route protected by `auth.Authenticate{}`, pass `models.CurrentUser(r)` directly to actions that need the actor. On guest-accessible routes handle a nil user before calling an action that requires one. When creation also requires a membership or role, authorize before reading the form. For updates bind and authorize first, then call the reader and action.
 - `model.FromRoute[models.BlogPost](r)` expects `{blog_post}`. Pass the parameter name for a different key. On a nested route bind the parent first, then use `model.Related[models.Post](&user).FromRoute(r)` with the defined relationship. Check access as well as parentage.
 - Keep binding errors intact for the framework's 404. Pass input, authorization and unexpected failures to `web.Fail(err)`. Map a known business conflict to the intended response, such as `web.Invalid("title", message)`, without exposing an internal error string.
 - Return `inertia.Render` for web pages and a redirect after successful form writes. Use `web.JSON` for an API and set the status the endpoint promises. Keep request parsing, queries, loops assembling output and transaction handling out of this file.
