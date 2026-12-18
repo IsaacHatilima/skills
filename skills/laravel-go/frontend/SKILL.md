@@ -31,11 +31,11 @@ export default function Show({ post }: Props) {
 
 ## Shared routes
 
-Start with `routes/web.go`. Check the route name, method and path, including any group prefix, with `go run . route:list --json`. The starter does not automatically expose Go route names to JavaScript.
+Start with `routes/web.go`. Check the route name, method and path, including any group prefix, with `go run . route:list --json`.
 
-Use the project's generated routes or existing client helper when available. Otherwise keep reusable endpoints together by resource in `resources/js/routes/`. Import them directly wherever needed. Keep ordinary route URLs out of Inertia page props, shared props and component props.
+Check the installed Laravel Go guides, Vite configuration and existing imports for Wayfinder or another client route helper. Recheck after framework upgrades. If the project already exposes the route through a helper, use its actual API and skip the manual definition. Import routes directly wherever needed. Keep ordinary route URLs out of Inertia page props, shared props and component props.
 
-For example, when `routes/web.go` registers `posts.store` as `POST /posts`, mirror that endpoint once in `resources/js/routes/posts.ts` and update it alongside any change to the Go route.
+Without a helper, group reusable endpoints by resource in `resources/js/routes/`. For example, when `routes/web.go` registers `posts.store` as `POST /posts`, mirror that endpoint once in `resources/js/routes/posts.ts` and update it alongside any change to the Go route.
 
 ```ts
 export const store = { method: 'post', url: '/posts' } as const;
