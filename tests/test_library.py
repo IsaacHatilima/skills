@@ -1,4 +1,4 @@
-"""The skill library (Laravel Rust, Laravel PHP, Nest, TypeScript, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
+"""The skill library (Laravel Rust, Laravel Go, Laravel PHP, Nest, TypeScript, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
 
 import importlib.machinery
 import importlib.util
@@ -18,9 +18,9 @@ def load_installer():
     return module
 
 
-GROUPS = ("laravel-rust", "laravel-php", "nest", "typescript", "planning", "knowledge", "quality")
-OFFERED = ("laravel-rust", "laravel-php", "nest", "typescript", "planning", "knowledge")
-INDEXED = ("laravel-rust", "laravel-php", "nest", "typescript", "quality")
+GROUPS = ("laravel-rust", "laravel-go", "laravel-php", "nest", "typescript", "planning", "knowledge", "quality")
+OFFERED = ("laravel-rust", "laravel-go", "laravel-php", "nest", "typescript", "planning", "knowledge")
+INDEXED = ("laravel-rust", "laravel-go", "laravel-php", "nest", "typescript", "quality")
 
 
 def skill_dirs(groups=GROUPS):
@@ -42,7 +42,7 @@ class LibraryTest(unittest.TestCase):
         catalog = (SKILLS / "catalog.md").read_text()
         for skill in skill_dirs():
             text = (skill / "SKILL.md").read_text()
-            for group, name in re.findall(r"`(laravel-rust|laravel-php|planning|knowledge|quality|laravel|nest|javascript|typescript|frontend)/([a-z-]+)`", text):
+            for group, name in re.findall(r"`(laravel-rust|laravel-go|laravel-php|planning|knowledge|quality|laravel|nest|javascript|typescript|frontend)/([a-z-]+)`", text):
                 self.assertIn(f"| {group}/{name} |", catalog, f"{skill.parent.name}/{skill.name} names {group}/{name}")
 
     def test_every_catalog_entry_exists(self):
@@ -61,7 +61,9 @@ class LibraryTest(unittest.TestCase):
     def test_relative_links_in_skills_resolve(self):
         for skill in skill_dirs():
             text = (skill / "SKILL.md").read_text()
-            for target in re.findall(r"\]\(([^)#\s]+)\)", text):
+            # A Go call like FromRoute[models.Post](r) inside code isn't a Markdown link.
+            prose = re.sub(r"(?ms)^```.*?^```[ \t]*$|`[^`\n]*`", "", text)
+            for target in re.findall(r"\]\(([^)#\s]+)\)", prose):
                 if not target.startswith("http"):
                     self.assertTrue((skill / target).exists(), f"{skill.name}: {target}")
 

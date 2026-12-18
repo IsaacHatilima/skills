@@ -4,7 +4,7 @@ Any workflow can select skills from this library. Selection depends on its task 
 
 ## Resolve skill files
 
-Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `laravel-php/<name>/SKILL.md`, `nest/<name>/SKILL.md`, `typescript/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, Laravel PHP, Nest, TypeScript, planning and knowledge skills are installed when picked; the quality skills come with any Laravel Rust, Laravel PHP, Nest or TypeScript skill or the factory. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
+Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `laravel-go/<name>/SKILL.md`, `laravel-php/<name>/SKILL.md`, `nest/<name>/SKILL.md`, `typescript/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, Laravel Go, Laravel PHP, Nest, TypeScript, planning and knowledge skills are installed when picked; the quality skills come with any Laravel Rust, Laravel Go, Laravel PHP, Nest or TypeScript skill or the factory. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
 
 Resolve a selected skill in this order:
 
@@ -22,6 +22,7 @@ Each group below with an index has an `index.md` beside its skills: which roles 
 | Group | Index |
 |---|---|
 | Laravel Rust | `laravel-rust/index.md` |
+| Laravel Go | `laravel-go/index.md` |
 | Laravel PHP | `laravel-php/index.md` |
 | Nest | `nest/index.md` |
 | TypeScript | `typescript/index.md` |
@@ -29,7 +30,7 @@ Each group below with an index has an `index.md` beside its skills: which roles 
 
 ## Skill ids
 
-A skill id is `<group>/<name>`, its folder path under the library root: `laravel-rust/<name>`, `laravel-php/<name>`, `nest/<name>`, `typescript/<name>`, `planning/<name>`, `knowledge/<name>` or `quality/<name>`. Installed, it becomes `<group>-<name>`.
+A skill id is `<group>/<name>`, its folder path under the library root: `laravel-rust/<name>`, `laravel-go/<name>`, `laravel-php/<name>`, `nest/<name>`, `typescript/<name>`, `planning/<name>`, `knowledge/<name>` or `quality/<name>`. Installed, it becomes `<group>-<name>`.
 
 ## Laravel Rust
 
@@ -47,6 +48,25 @@ A skill id is `<group>/<name>`, its folder path under the library root: `laravel
 | laravel-rust/security | `laravel-rust/security/SKILL.md` | Reviewing a Laravel Rust change for security or preparing a deploy: privileged fields, secrets, raw SQL, sessions, CSRF and webhooks, CORS, tokens, rate limits, uploads, proxies, and production configuration. |
 | laravel-rust/tests | `laravel-rust/tests/SKILL.md` | Writing, choosing, or running Laravel Rust tests: the owner, other-user and guest access matrix, validation errors, Inertia props, database state, or direct tests of shared actions. |
 | laravel-rust/validation | `laravel-rust/validation/SKILL.md` | Adding or changing a `#[laravel::input]` or `#[laravel::query]` struct, its rules, who may submit it, or filters, sorting, and pagination. |
+
+## Laravel Go
+
+For apps using `go.laravel.com`. Pair these skills with the starter's `.agents/skills/` and the installed module's guides. See `laravel-go/architecture` for the domain layout and `laravel-go/validation` for the input file each operation owns.
+
+| Skill id | Canonical path | Use when |
+|---|---|---|
+| laravel-go/actions | `laravel-go/actions/SKILL.md` | Creating or reviewing a Laravel Go domain action that loads records, applies a business rule, writes data, manages a transaction or returns a projection. |
+| laravel-go/architecture | `laravel-go/architecture/SKILL.md` | Starting a Laravel Go feature, organizing packages by domain, sharing an operation, or deciding where handlers, validation, policies and queries belong. |
+| laravel-go/frontend | `laravel-go/frontend/SKILL.md` | Building Laravel Go Inertia React pages, typed props, links, forms, flash messages, pagination or shared frontend components. |
+| laravel-go/handlers | `laravel-go/handlers/SKILL.md` | Adding Laravel Go routes, resource handlers, route binding, middleware, login or registration, or returning an Inertia page, redirect or JSON response. |
+| laravel-go/jobs | `laravel-go/jobs/SKILL.md` | Adding Laravel Go queued jobs, retryable side effects, events, listeners, scheduled tasks or durable workflows. |
+| laravel-go/migrations | `laravel-go/migrations/SKILL.md` | Creating or registering a Laravel Go migration, changing schema, keys or indexes, or planning a backfill on existing data. |
+| laravel-go/models | `laravel-go/models/SKILL.md` | Defining Laravel Go models, ownership, columns, relationships, scopes, factories or value enums, or addressing repeated queries and unintended serialization. |
+| laravel-go/policies | `laravel-go/policies/SKILL.md` | Writing a Laravel Go ability, authorizing a bound resource, choosing 403 or 404, or exposing permission flags to Inertia. |
+| laravel-go/security | `laravel-go/security/SKILL.md` | Reviewing Laravel Go authorization, input and data exposure, passwords, sessions, tokens, webhooks, uploads or deployment settings. |
+| laravel-go/tests | `laravel-go/tests/SKILL.md` | Choosing, writing or running Laravel Go tests for HTTP behaviour, access control, validation, Inertia props, persistence, actions or background work. |
+| laravel-go/tooling | `laravel-go/tooling/SKILL.md` | Running or fixing gofmt, go vet, Go tests, build checks, frontend checks or CI for a Laravel Go application. |
+| laravel-go/validation | `laravel-go/validation/SKILL.md` | Adding or reviewing Laravel Go request bodies, filters, query parameters, typed input, validation rules, normalization, files or PATCH semantics. |
 
 ## Laravel PHP
 
