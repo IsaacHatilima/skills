@@ -1,5 +1,6 @@
 """The skill library (Laravel Rust, Laravel Go, Laravel PHP, Nest, TypeScript, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
 
+import curses
 import importlib.machinery
 import importlib.util
 import re
@@ -113,19 +114,80 @@ class LibraryTest(unittest.TestCase):
 
 class PickerTest(unittest.TestCase):
     def setUp(self):
-        self.step = load_installer().picker_step
+        self.installer = load_installer()
+        self.step = self.installer.picker_step
+
+    def run_picker(self, keys, size=(24, 80)):
+        screen = Mock()
+        screen.getmaxyx.return_value = size
+        screen.get_wch.side_effect = keys
+        frames = []
+        screen.erase.side_effect = lambda: frames.append({})
+
+        def draw(line, column, text, limit, attr):
+            frames[-1][line] = text[:limit]
+
+        screen.addnstr.side_effect = draw
+        with patch("curses.wrapper", side_effect=lambda run: run(screen)), patch("curses.curs_set"):
+            selected = self.installer.pick(self.installer.choices())
+        self.assertTrue(all(max(frame) < size[0] for frame in frames))
+        return selected, ["\n".join(frame.values()) for frame in frames]
 
     def test_selecting_go_in_the_menu_takes_one_toggle(self):
-        installer = load_installer()
-        screen = Mock()
-        screen.getmaxyx.return_value = (24, 80)
-        screen.get_wch.side_effect = ["j", " ", "\n"]
-        with patch("curses.wrapper", side_effect=lambda run: run(screen)), patch("curses.curs_set"):
-            self.assertEqual(installer.pick(installer.choices()), ["laravel-go"])
-        rendered = [call.args[2] for call in screen.addnstr.call_args_list]
-        self.assertTrue(any("[x] Laravel Go" in text for text in rendered))
-        self.assertIn("Always included", rendered)
-        self.assertIn("TypeScript is included with your stacks.", rendered)
+        selected, frames = self.run_picker(["j", " ", "\n"])
+        self.assertEqual(selected, ["laravel-go"])
+        self.assertIn("[x] Laravel Go", frames[-1])
+        self.assertIn("Always included", frames[-1])
+        self.assertIn("TypeScript is included with your stacks.", frames[-1])
+
+    def test_arrows_show_and_hide_the_highlighted_stack_without_toggling_it(self):
+        selected, frames = self.run_picker(
+            [curses.KEY_DOWN, curses.KEY_RIGHT, curses.KEY_RIGHT, curses.KEY_LEFT, curses.KEY_LEFT, "\n"],
+            size=(13, 54),
+        )
+        self.assertEqual(selected, [])
+        self.assertIn("→ show skills", frames[1])
+        self.assertIn("← hide skills", frames[2])
+        self.assertIn("> [ ] Laravel Go", frames[2])
+        self.assertIn("Always included", frames[2])
+        self.assertLess(frames[2].index("Laravel Go"), frames[2].index("actions"))
+        self.assertLess(frames[2].index("actions"), frames[2].index("Laravel PHP"))
+        self.assertEqual(frames[2], frames[3])
+        self.assertEqual(frames[1], frames[4])
+        self.assertEqual(frames[1], frames[5])
+
+    def test_open_list_tracks_focus_and_space_still_selects_whole_stacks(self):
+        selected, frames = self.run_picker([curses.KEY_RIGHT, "j", " ", "j", curses.KEY_LEFT, "\n"])
+        self.assertIn("clippy", frames[1])
+        self.assertNotIn("clippy", frames[2])
+        self.assertIn("tooling", frames[2])
+        self.assertIn("[x] Laravel Go", frames[3])
+        self.assertIn("api-responses", frames[4])
+        self.assertNotIn("tooling", frames[4])
+        self.assertNotIn("api-responses", frames[5])
+        self.assertEqual(selected, ["laravel-go"])
+
+    def test_short_terminal_can_page_through_a_large_stack_and_return_to_the_first_page(self):
+        names = [f"skill-{i:02}" for i in range(34)]
+        with patch.object(self.installer, "library", return_value=names):
+            selected, frames = self.run_picker(
+                [curses.KEY_RIGHT, *([curses.KEY_NPAGE] * 5), curses.KEY_PPAGE, "j", "q"], size=(11, 52),
+            )
+        self.assertIsNone(selected)
+        self.assertIn("PgUp/PgDn 1/5", frames[1])
+        self.assertIn("skill-33", frames[5])
+        self.assertEqual(frames[5], frames[6])
+        self.assertEqual(frames[4], frames[7])
+        self.assertIn("skill-00", frames[8])
+        for name in names:
+            self.assertIn(name, "\n".join(frames[1:6]))
+
+    def test_resizing_an_open_list_keeps_a_visible_page(self):
+        names = [f"skill-{i:02}" for i in range(34)]
+        _, page, _ = self.installer.skill_page(names, width=52, rows=2, page=4)
+        lines, page, pages = self.installer.skill_page(names, width=80, rows=16, page=page)
+        self.assertEqual((page, pages), (0, 1))
+        self.assertEqual(" ".join(lines).replace("│", "").split(), names)
 
     def test_only_complete_stacks_start_selected(self):
         installed = {f"laravel-go-{p.name}" for p in skill_dirs(["laravel-go"])}

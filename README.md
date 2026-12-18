@@ -10,7 +10,7 @@ From the project directory, open the stack picker with Node.js and `npx`. This r
 npx github:IsaacHatilima/skills --project .
 ```
 
-Select one or more stacks with **Space** and press **Enter**. Each selection installs the entire stack plus TypeScript. With no stacks checked, **Enter** installs only the shared tools. Every installation includes brainstorming, learning, Factory and all quality skills.
+Press **→** to see the skills in the highlighted stack and **←** to hide them. Select one or more stacks with **Space** and press **Enter**. Each selection installs the entire stack plus TypeScript. With no stacks checked, **Enter** installs only the shared tools. Every installation includes brainstorming, learning, Factory and all quality skills.
 
 Omit `--project .` to install for your account. To list the choices or skip the picker, pass the same arguments as [`./install`](#installing).
 
@@ -81,7 +81,17 @@ It needs `git` and `python3` 3.10 or later. Everything goes into your home direc
 ./install --host codex basic               # only Codex (or --host claude)
 ```
 
-In the picker, **↑/↓** or **j/k** move, **Space** toggles a stack, **a** selects or clears all stacks, **Enter** installs and **q** or **Esc** cancels without writing. Fully installed stacks start checked. A partial installation shows its installed count and starts unchecked. Clearing a stack leaves existing files in place. In scripts or CI, pass a stack name, `basic` or `all`.
+| Key | Action |
+|---|---|
+| **↑/↓** or **j/k** | Move between stacks. An open skill list follows the highlight. |
+| **→** / **←** | Show or hide the highlighted stack's skills without changing your selection. |
+| **Page Up** / **Page Down** | Browse a skill list that spans several pages. |
+| **Space** | Toggle the whole stack. |
+| **a** | Select or clear all stacks. |
+| **Enter** | Install the selection and shared tools. |
+| **q** or **Esc** | Cancel without writing. |
+
+Fully installed stacks start checked. A partial installation shows its installed count and starts unchecked. Clearing a stack leaves existing files in place. In scripts or CI, pass a stack name, `basic` or `all`.
 
 Every skill has one copy, in `.ai/skills/` (`~/.ai/skills/` for your account). Claude Code and Codex find it through a managed block that the installer writes into the project's `AGENTS.md` and `CLAUDE.md` (or `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`): where the skills are, and each installed skill with its "use when". Everything outside the block is left as it is, and a `CLAUDE.md` that imports `@AGENTS.md` gets no second copy of it. The block's heading is `## Installed skills`, so it doesn't repeat a project's own `## Skills` section.
 

@@ -9,9 +9,10 @@ Usage:
   ./install --list
 
 Every install includes brainstorming, learning, Factory and all quality skills.
-Use the arrow keys or j/k to move, space to toggle a stack, and a to toggle
-all stacks. Enter installs even with no stacks selected. Press q or escape to
-cancel without writing anything.
+Use up/down or j/k to move. Right shows the highlighted stack's skills and
+left hides them. Use Page Up and Page Down for long lists. Space toggles a
+stack and a toggles all stacks. Enter installs even with no stacks selected.
+Press q or escape to cancel without writing anything.
 
 Without --project, everything goes into your home directory, for every
 project. Every skill has one copy, in <root>/.ai/skills/, with <root> your
@@ -205,12 +206,15 @@ def installed(root, user):
 
 
 def picker_step(key, cursor, chosen, count):
-    """Apply one key press to the checklist. Returns (cursor, chosen, outcome) with outcome
-    None while picking, "done" on enter and "quit" on q or escape."""
+    """Return the stack cursor, selected stacks and any action for the picker."""
     if key in ("KEY_UP", "k"):
         return (cursor - 1) % count, chosen, None
     if key in ("KEY_DOWN", "j"):
         return (cursor + 1) % count, chosen, None
+    if key == "KEY_RIGHT":
+        return cursor, chosen, "expand"
+    if key == "KEY_LEFT":
+        return cursor, chosen, "collapse"
     if key == " ":
         return cursor, chosen ^ {cursor}, None
     if key == "a":
@@ -220,6 +224,22 @@ def picker_step(key, cursor, chosen, count):
     if key in ("q", "\x1b"):
         return cursor, chosen, "quit"
     return cursor, chosen, None
+
+
+def skill_page(names, width, rows, page):
+    """Fit read-only skill names under their stack, keeping the page valid after a resize."""
+    indent = "      │ "
+    column_width = max(map(len, names)) + 2
+    columns = max(1, min(4, (width - len(indent) + 1) // column_width))
+    size = rows * columns
+    pages = (len(names) + size - 1) // size
+    page = max(0, min(page, pages - 1))
+    shown = names[page * size:(page + 1) * size]
+    lines = []
+    for i in range(0, len(shown), columns):
+        cells = (name.ljust(column_width) for name in shown[i:i + columns])
+        lines.append(indent + "".join(cells).rstrip())
+    return lines, page, pages
 
 
 def pick(items):
@@ -232,31 +252,62 @@ def pick(items):
         curses.curs_set(0)
         screen.keypad(True)
         cursor, top = 0, 0
+        page = None  # Collapsed. Only stack rows take focus.
         chosen = {i for i, (_, _, checked) in enumerate(items) if checked}
         required = shared_tools()
         while True:
             height, width = screen.getmaxyx()
-            rows = max(1, height - 8)
+            body = height - 5  # Two header lines and three footer lines.
+            details = []
+            hint = "→ show skills"
+            if page is not None:
+                available = max(1, body - len(items))
+                details, page, pages = skill_page(library(items[cursor][0]), width, available, page)
+                hint = "← hide skills"
+                if pages > 1:
+                    hint += f"   PgUp/PgDn {page + 1}/{pages}"
+
+            # Drop blank lines before hiding stacks.
+            rows = max(1, body - len(details))
             top = min(max(top, cursor - rows + 1), cursor)
             screen.erase()
-            put(screen, 0, "Select stacks", width, curses.A_BOLD)
-            put(screen, 1, "↑/↓ move   space toggle   a all/none   enter install   q quit", width, curses.A_DIM)
+            put(screen, 0, f"Select stacks    {hint}", width, curses.A_BOLD)
+            put(screen, 1, "↑↓ move  space toggle  a all  enter install  q quit", width, curses.A_DIM)
             visible = items[top:top + rows]
+            line = 3 if rows >= len(items) + 2 else 2
             for i, (_, description, _) in enumerate(visible, start=top):
                 mark = "[x]" if i in chosen else "[ ]"
                 text = f"{'>' if i == cursor else ' '} {mark} {description}"
-                put(screen, 3 + i - top, text, width, curses.A_REVERSE if i == cursor else 0)
-            footer = 4 + len(visible)
+                put(screen, line, text, width, curses.A_REVERSE if i == cursor else 0)
+                line += 1
+                if i == cursor:
+                    for detail in details:
+                        put(screen, line, detail, width, curses.A_NORMAL)
+                        line += 1
+            footer = line + 1 if rows > len(items) else line
             put(screen, footer, "Always included", width, curses.A_BOLD)
             put(screen, footer + 1, required, width, curses.A_NORMAL)
             note = "TypeScript is included with your stacks." if chosen else "Enter installs only the shared tools."
             put(screen, footer + 2, note, width, curses.A_DIM)
             screen.refresh()
-            cursor, chosen, outcome = picker_step(read_key(screen), cursor, chosen, len(items))
+            key = read_key(screen)
+            previous = cursor
+            cursor, chosen, outcome = picker_step(key, cursor, chosen, len(items))
             if outcome == "quit":
                 return None
             if outcome == "done":
                 return [items[i][0] for i in sorted(chosen)]
+            if outcome == "collapse":
+                page = None
+            elif outcome == "expand" and page is None:
+                page = 0
+            elif page is not None:
+                if cursor != previous:
+                    page = 0
+                elif key == "KEY_NPAGE":
+                    page += 1
+                elif key == "KEY_PPAGE":
+                    page -= 1
 
     return curses.wrapper(run)
 
@@ -272,7 +323,12 @@ def read_key(screen):
     key = screen.get_wch()
     if isinstance(key, int):
         import curses
-        return {curses.KEY_UP: "KEY_UP", curses.KEY_DOWN: "KEY_DOWN", curses.KEY_ENTER: "KEY_ENTER"}.get(key, "")
+        return {
+            curses.KEY_UP: "KEY_UP", curses.KEY_DOWN: "KEY_DOWN",
+            curses.KEY_RIGHT: "KEY_RIGHT", curses.KEY_LEFT: "KEY_LEFT",
+            curses.KEY_NPAGE: "KEY_NPAGE", curses.KEY_PPAGE: "KEY_PPAGE",
+            curses.KEY_ENTER: "KEY_ENTER",
+        }.get(key, "")
     return key
 
 
