@@ -12,7 +12,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from .project import TEMPLATES, expand, factory_dir, has_origin, repo, run
+from .project import TEMPLATES, checks_script, config, expand, factory_dir, has_origin, repo, run
 
 GITIGNORE_LINES = ("/factory/jobs/", "/.worktrees/")
 # factory/ holds tool-written files (config.json, a dashboard.html that init rewrites), so the
@@ -23,6 +23,20 @@ PROJECT_CATALOG = ".ai/skills/catalog.md"
 # Where the installer puts the skills in a project that uses Laravel Boost, which owns .ai/skills.
 BOOST_CATALOG = ".skills/catalog.md"
 USER_CATALOG = "~/.ai/skills/catalog.md"
+
+
+def setup_status():
+    """Check readiness without creating files or running project code."""
+    if not (factory_dir() / "config.json").is_file():
+        return "needs-setup"
+    config()  # Report malformed JSON instead of treating it as a new project.
+    checks = checks_script()
+    if not checks.is_file():
+        return "needs-setup"
+    script = checks.read_text().strip()
+    if not script or "factory/checks.sh has no checks yet" in script:
+        return "needs-setup"
+    return "ready"
 
 
 def default_branch():

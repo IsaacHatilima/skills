@@ -113,6 +113,35 @@ class InitTest(unittest.TestCase):
     def tearDown(self):
         self.s.cleanup()
 
+    def test_setup_status_distinguishes_a_new_partial_and_configured_project_without_writes(self):
+        s = self.s
+        factory = s.repo / "factory"
+        self.assertEqual(s.job("setup-status").stdout.strip(), "needs-setup")
+        self.assertFalse(factory.exists())
+        s.job("init")
+        self.assertEqual(s.job("setup-status").stdout.strip(), "needs-setup")
+        checks = factory / "checks.sh"
+        checks.unlink()
+        self.assertEqual(s.job("setup-status").stdout.strip(), "needs-setup")
+        self.assertFalse(checks.exists())
+        checks.write_text("\n")
+        self.assertEqual(s.job("setup-status").stdout.strip(), "needs-setup")
+        checks.write_text("touch should-not-run\n")
+        for _ in range(2):
+            self.assertEqual(s.job("setup-status").stdout.strip(), "ready")
+        self.assertFalse((s.repo / "should-not-run").exists())
+        self.assertEqual(checks.read_text(), "touch should-not-run\n")
+        self.assertFalse((factory / "jobs").exists())
+
+    def test_setup_status_reports_a_broken_config_without_resetting_it(self):
+        self.s.setup_factory()
+        config = self.s.repo / "factory/config.json"
+        config.write_text('{"base_branch":')
+        result = self.s.job("setup-status", check=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("isn't valid JSON", result.stderr)
+        self.assertEqual(config.read_text(), '{"base_branch":')
+
     def test_init_writes_files_once_and_ignores_runtime_paths(self):
         s = self.s
         out = s.job("init", "--no-labels").stdout

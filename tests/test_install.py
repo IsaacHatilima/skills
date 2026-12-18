@@ -112,7 +112,10 @@ class InstallTest(unittest.TestCase):
     # ---- choosing
 
     def test_basic_installs_only_shared_skills_and_factory(self):
-        self.install("basic", "--project", str(self.project))
+        out = self.install("basic", "--project", str(self.project)).stdout
+        self.assertIn("Included: Brainstorming, learning, Factory and 1 quality skill.", out)
+        self.assertNotIn("setup", out.lower())
+        self.assertFalse((self.project / "factory").exists())
         self.assertEqual(self.installed(), SHARED)
         self.assertTrue((self.skills / "catalog.md").is_file())
         self.assertTrue((self.skills / "factory/AGENT.md").is_file())
@@ -172,6 +175,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(claude_frontmatter(self.skills / "laravel-go-validation/SKILL.md")["name"],
                          "laravel-go-validation")
         self.assertEqual(starter.read_text(), "# Starter validation\n")
+        self.assertTrue((self.project / ".agents/skills/planning-brainstorming/SKILL.md").is_file())
         instructions = (self.project / "AGENTS.md").read_text()
         self.assertTrue(instructions.startswith("# Laravel for Go\n"))
         self.assertIn("| `laravel-go-validation` | validating Laravel Go input. |", instructions)
@@ -254,6 +258,18 @@ class InstallTest(unittest.TestCase):
         res = subprocess.run([str(factory / "bin/job"), "--help"], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("job header <job>", res.stdout)
+
+    def test_both_assistants_can_invoke_brainstorming_from_the_shared_library(self):
+        self.install("basic", "--project", self.project)
+        for directory in (".claude", ".agents"):
+            pointer = self.project / directory / "skills/planning-brainstorming/SKILL.md"
+            fields = claude_frontmatter(pointer)
+            self.assertEqual(fields["name"], "planning-brainstorming")
+            self.assertIn(PLANNING["brainstorming"][0], fields["description"])
+            self.assertNotIn("disable-model-invocation", fields)
+            self.assertIn("Read `.ai/skills/planning-brainstorming/SKILL.md`", pointer.read_text())
+            self.assertNotIn("factory", pointer.read_text().lower())
+        self.assertIn("0 of", self.install("basic", "--project", self.project).stdout)
 
     def test_command_pointers_name_the_one_factory(self):
         self.install("basic", "--project", str(self.project))
@@ -349,6 +365,7 @@ class InstallTest(unittest.TestCase):
         text = (self.project / ".prettierignore").read_text()
         self.assertTrue(text.startswith("dist/\n\n# skills:start\n"), text)
         for line in ("/.ai/skills/", "/.agents/skills/factory/", "/.claude/skills/factory/",
+                     "/.agents/skills/planning-brainstorming/", "/.claude/skills/planning-brainstorming/",
                      "/.claude/agents/builder.md", "/.claude/agents/spec-writer.md"):
             self.assertIn(f"\n{line}\n", text)
         self.assertNotIn(".codex", text)
@@ -413,6 +430,9 @@ class InstallTest(unittest.TestCase):
             self.assertTrue((home / rel).is_file(), rel)
         self.assertIn("Agent skills live in `.skills/`", (self.project / "AGENTS.md").read_text())
         self.assertIn("Read `.skills/factory/AGENT.md`", (self.project / ".claude/skills/factory/SKILL.md").read_text())
+        for directory in (".claude", ".agents"):
+            pointer = self.project / directory / "skills/planning-brainstorming/SKILL.md"
+            self.assertIn("Read `.skills/planning-brainstorming/SKILL.md`", pointer.read_text())
         self.assertIn('"$CLAUDE_PROJECT_DIR"/.skills/factory/bin/gate --hook',
                       (self.project / ".claude/agents/builder.md").read_text())
         self.assertNotIn("Note:", out)
@@ -465,7 +485,8 @@ class InstallTest(unittest.TestCase):
         self.boost_project()
         (self.project / "CLAUDE.md").write_text("@AGENTS.md\n")
         out = self.install("laravel-go", "--project", self.project).stdout
-        self.assertIn("$factory setup", out)
+        self.assertNotIn("setup", out.lower())
+        self.assertTrue((self.project / ".agents/skills/planning-brainstorming/SKILL.md").is_file())
         self.assertNotIn("Claude", out)
         self.assertIn("`$factory` in Codex", (self.project / "AGENTS.md").read_text())
         self.assertNotIn("Claude Code", (self.project / "AGENTS.md").read_text())
@@ -482,7 +503,8 @@ class InstallTest(unittest.TestCase):
                                          (home, (), ".claude/CLAUDE.md")):
             with self.subTest(root=root):
                 out = self.install("basic", *args).stdout
-                self.assertIn("/factory setup", out)
+                self.assertNotIn("setup", out.lower())
+                self.assertTrue((root / ".claude/skills/planning-brainstorming/SKILL.md").is_file())
                 self.assertNotIn("Codex", out)
                 self.assertIn("`/factory` in Claude Code", (root / instructions).read_text())
                 self.assertNotIn("`$factory`", (root / instructions).read_text())
@@ -505,8 +527,7 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.project.rglob("*")), [".codex", "CLAUDE.md"])
         self.assertEqual((self.project / "CLAUDE.md").read_text(), "# Team notes\n")
         out = self.install("basic", "--project", self.project, "--host", "both").stdout
-        self.assertIn("/factory setup", out)
-        self.assertIn("$factory setup", out)
+        self.assertNotIn("setup", out.lower())
         self.assertTrue((self.project / ".claude/agents/builder.md").is_file())
         self.assertTrue((self.project / ".codex/agents/builder.toml").is_file())
 
@@ -523,6 +544,9 @@ class InstallTest(unittest.TestCase):
         home.mkdir()
         self.install("all", home=home)
         self.assertTrue((home / ".ai/skills/laravel-rust-models/SKILL.md").is_file())
+        for directory in (".claude", ".agents"):
+            pointer = home / directory / "skills/planning-brainstorming/SKILL.md"
+            self.assertIn("Read `~/.ai/skills/planning-brainstorming/SKILL.md`", pointer.read_text())
         self.assertIn("Read `~/.ai/skills/factory/AGENT.md`", (home / ".claude/skills/factory/SKILL.md").read_text())
         self.assertIn('"$HOME"/.ai/skills/factory/bin/gate --hook', (home / ".claude/agents/builder.md").read_text())
         for path in (home / ".claude/CLAUDE.md", home / ".codex/AGENTS.md"):

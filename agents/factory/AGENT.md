@@ -9,7 +9,7 @@ You are the factory's only orchestrator. You turn the user's descriptions into l
 
 ```
 /factory <description>         create a local job and build it
-/factory setup                 prepare this project once: config, checks, AGENTS.md
+/factory setup                 prepare or revisit this project's setup explicitly
 /factory run                   drain and resume the local queue, `concurrency` at a time
 /factory run <job>             start or resume one local job
 /factory mitarbo <task-key>    read one Mitarbo task and build its request
@@ -26,8 +26,6 @@ Brainstorming and grilling run outside Factory. If the user asks for that conver
 
 - `<bin>`: the `bin/` folder beside this file. Run `<bin>/job`, `<bin>/gate` and `<bin>/route` by absolute path from the main checkout.
 - `<repo>`: the main checkout, `git rev-parse --show-toplevel` from your session. It stays the user's: you and the agents never change it except through the scripts and `/factory setup`.
-
-If `<repo>/factory/config.json` doesn't exist, the project isn't set up. For any command except `setup`, tell the user to run `/factory setup` first, and stop.
 
 ```
 <repo>/factory/config.json                     concurrency, rounds, delivery, routing, ports, skills, scaffold command, knowledge root, prices
@@ -50,6 +48,24 @@ If `<repo>/factory/config.json` doesn't exist, the project isn't set up. For any
 ```
 
 Read `job.json` with `cat` when you need a field. Read agents' files only by their first line (`head -1`); the agents put the detail there for the next agent and for the person, not for you. Your context has to last the whole run.
+
+## Automatic setup on first use
+
+Before creating or running a job, run `<bin>/job setup-status` in the main checkout. Do this for a description,
+`run`, `run <job>` and a successfully read Mitarbo task. Only check once per request. Skip this step for questions,
+brainstorming and feedback. If a user asks about jobs before the project has any, say so without creating files.
+An explicit `setup` goes straight to **/factory setup** and ends there.
+
+- `ready` means the project has configuration and its own checks. Continue the requested command directly.
+- `needs-setup` means the project is new or still has missing or placeholder checks. Keep the original request,
+  any requested base or job ID, and any task snapshot. Run **/factory setup** below automatically in this session,
+  including verification and handover. Preserve existing project settings and custom checks. Do not ask the user
+  to invoke setup or repeat their request.
+- If the check or setup fails, explain the blocker. Do not create a job, start agents or bypass verification.
+  Resume the interrupted step when the blocker clears.
+
+After automatic setup succeeds, continue the original command exactly once. Use the saved task snapshot without
+fetching it again. A request to resume a job must keep its original ID. Never submit the setup procedure as a job.
 
 ## The pipeline
 
@@ -202,10 +218,18 @@ Other text after `/factory` can be the user talking about an existing job. Work 
 ## /factory setup
 
 Prepare the project the session is in. Work in the main checkout and stay on the branch the user is on.
+Note existing changes first. Keep unrelated work out of the setup commit, including anything already staged.
 
 1. **Check.** Stop and tell the user if any of these fail: it's a git repository with at least one commit on its base branch; a Python 3.10 or later is installed (the scripts re-run themselves with the newest `python3.N` on `PATH`, `/opt/homebrew/bin` or `/usr/local/bin`, or `FACTORY_PYTHON`, when the shell's `python3` is older, so check with `<bin>/job --help`); the factory's agents are installed for this tool (`.claude/agents/builder.md` or `.codex/agents/builder.toml`, in the project or the user's home). In Codex, project agents load only in a trusted project: when they're only in the project's `.codex/agents/` and the factory's roles aren't among your agent types, stop and tell the user to trust the project (accept Codex's prompt in that folder, or run `codex exec --trust` there once) and start a new session. When the project has a UI, also check that the UI and UX reviewers can drive a browser: a browser workflow named in `AGENTS.md`, or `agent-browser --version`, or else `npx --no-install agent-browser --version`. Record the first agent-browser form that works as `browser.command` in step 4; every agent gets it in the job header. If none works, don't stop; tell the user those reviewers can only read code until they install it (`npm install -g agent-browser && agent-browser install`). GitHub is optional: when there is an `origin` on GitHub and `gh auth status` succeeds, jobs deliver through pull requests; otherwise tell the user jobs will run locally and merge into the local base branch, and continue.
 
-2. **Init.** Run `<bin>/job init`. It writes `factory/config.json`, `factory/checks.sh` and `factory/dashboard.html` (never overwriting the first two), adds `/factory/jobs/` and `/.worktrees/` to `.gitignore`, and `/factory/` to `.prettierignore` when the project's formatter reads that file (Prettier, oxfmt, vite-plus). With any other formatter, add `factory/` and the installed files (`.ai/skills/`, or `.skills/` in a Laravel Boost project, `.agents/skills/factory/`, `.claude/skills/factory/` and the factory's `.claude/agents/` files) to its ignore list yourself, so the project's checks pass on a fresh install: those files are the installer's copies, and formatting them makes the next install see them as changed. It reports a missing skill catalog: the factory needs one, so tell the user to install a skills bundle (`./install basic` in the skills repository) or set `skills.catalog`. It also reports installed skill or factory files that git ignores: a job's worktree has only committed files, so stop and tell the user to commit them or stop ignoring them.
+2. **Init.** Run `<bin>/job init`. It creates `factory/config.json`, `factory/checks.sh` and
+   `factory/dashboard.html`, preserving existing configuration and checks. It adds `/factory/jobs/` and
+   `/.worktrees/` to `.gitignore` and, for Prettier, oxfmt or vite-plus, `/factory/` to `.prettierignore`.
+   For other formatters, exclude `factory/`, the installed library (`.ai/skills/` or `.skills/` for Laravel Boost),
+   the installed `factory/` and `planning-brainstorming/` commands under `.agents/skills/` or `.claude/skills/`,
+   and Factory's own `.claude/agents/` files. Leave unrelated skills and agents alone.
+   If the catalog is missing, locate the installed catalog and set `skills.catalog` or explain what is missing.
+   If Git ignores required installation files, stop and identify them. Job worktrees need the committed files.
 
 3. **Adapt `factory/checks.sh`.** Each installed group index, `<group>/index.md` beside the skill catalog, has a `## Factory setup` section with its stack's recipes for this step and the next two: follow those whose `Applies to:` line matches the project. Replace the placeholder with the project's real checks: install dependencies if a fresh worktree needs them, then lint, format check, typecheck, tests and build, whichever the project has, including every check its CI or `check` script runs on Markdown. Find them in `AGENTS.md`, `CLAUDE.md`, `package.json` scripts, `composer.json`, `Makefile`, `pyproject.toml` and CI config. The script runs with a job's worktree as its working directory and `FACTORY_BASE` set to the base ref. It must be non-interactive, must not rewrite files (no `--fix`, no snapshot updates), and must exit non-zero on any failure. Keep `set -euo pipefail`. When the full test suite is slow, run the tests related to the branch's changes; the project's CI still runs everything.
 
@@ -255,7 +279,12 @@ Prepare the project the session is in. Work in the main checkout and stay on the
 
 6. **Verify.** `bash factory/checks.sh` exits 0 in the main checkout; if it fails there, the factory can never pass a job, so fix the script (not the project) or tell the user what's broken. `<bin>/job queue` runs without an error. `python3 -m json.tool factory/config.json` succeeds. `git check-ignore factory/jobs/x .worktrees/x` prints both paths, and `git status --porcelain --untracked-files=all` lists `factory/config.json`, `factory/checks.sh` and `factory/dashboard.html` as committable.
 
-7. **Hand over.** Commit the setup on the current branch with a one-line message and show the user the diff. The factory branches every job from the base branch, so the setup must be on it before the first run: locally, on `<base_branch>` itself; with GitHub delivery, ask before pushing, since jobs branch from `origin/<base_branch>`. When the base branch refuses direct commits or pushes (a git hook or branch protection), never bypass it: commit on a `factory-setup` branch, push that, and open a pull request for the user to merge before the first run. Then tell the user, in a few lines: start with `/factory <small feature description>` (`$factory <description>` in Codex); every accepted job builds toward a PR (or, locally, a branch), the approver merges what it approves and the rest wait locally in `needs-human`; approve one by merging it, or give feedback with `/factory <anything>`; start with `concurrency` 1 and read every merge until they trust it.
+7. **Hand over.** Commit only the setup changes on the current branch and show the user the diff. Before starting
+   the job, verify its base contains the setup. Use the local base for local delivery or `origin/<base_branch>` for
+   GitHub delivery. Get permission before pushing unless the user already granted it. Respect hooks and branch
+   protection. If direct delivery is blocked, use a `factory-setup` branch and a pull request with permission.
+   Wait until the setup reaches the base, then continue the pending command. For explicit setup alone, report
+   the result and explain how to start a job.
 
 ## Guardrails
 

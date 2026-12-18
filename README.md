@@ -33,7 +33,12 @@ git clone https://github.com/IsaacHatilima/skills.git ~/skills
 ~/skills/install --project ~/code/app # or for one project
 ```
 
-Then start a new Claude Code or Codex session: they load skills, agents and commands only when a session starts.
+Start a new session to load the commands. You can brainstorm independently of Factory.
+
+| Task | Codex | Claude Code |
+|---|---|---|
+| Explore an idea | `$planning-brainstorming <idea>` | `/planning-brainstorming <idea>` |
+| Build a feature | `$factory <description>` | `/factory <description>` |
 
 ```text
 install                    installs the skills, and the factory, for your account or a project
@@ -57,7 +62,11 @@ tests/                     python3 -m unittest discover -s tests
 
 [Factory](agents/factory/README.md) builds descriptions into reviewed, documented pull requests: intake, specification, implementation, a scripted gate, routed reviews, learning from confirmed fixes, feature documentation, and approval. It is adapted from the ZazenCodes software factory v2 and, like the original, licensed under the [GPLv3](agents/factory/LICENSE).
 
-After [installing it](#installing), run `/factory setup` once in a project, then `/factory <description>` in Claude Code. Codex invokes skills with `$`, so there it is `$factory setup` and `$factory <description>`. `/factory add a login page` creates a local job and builds it; `/factory run` resumes queued jobs. Optional `/factory mitarbo <task-key>` reads one explicitly named task through the host's connected Mitarbo tool. Plain descriptions need no task-service connection. GitHub remains the branch and pull-request host; Factory creates no issues or labels. `AGENT.md` owns the workflow; `SKILL.md` adapts it to hosts that expose commands through skills. It is outside the shared capability library.
+After [installation](#installing), try `$factory add a login page` in Codex or `/factory add a login page` in
+Claude Code. Factory prepares the project automatically on the first job and continues with your original request.
+Use `/factory run` to resume queued jobs or `/factory mitarbo <task-key>` to read one named task through the host's
+connected Mitarbo tool. Plain descriptions need no task-service connection. GitHub hosts branches and pull requests.
+Factory creates no issues or labels. `AGENT.md` defines the workflow and `SKILL.md` exposes the command.
 
 Add future workflows under `agents/<name>/`, with an `AGENT.md` entrypoint and the roles or command adapter they need. An E2E or security-testing workflow can work directly on existing code and reuse the shared library.
 
@@ -131,11 +140,13 @@ To update, rerun the same `npx` command or pull your local checkout and rerun `.
 
 - **Start a new session.** Claude Code and Codex read `CLAUDE.md`, `AGENTS.md`, agents and commands when a session starts, so an open session won't see the install.
 - **Skills need nothing else.** Agents read the block in the instruction files and open the skill a task needs.
-- **Run Factory setup once per project.** Use `$factory setup` in Codex or `/factory setup` in Claude Code.
-  Setup writes `factory/config.json`, `factory/checks.sh` and the dashboard, adds a factory section to `AGENTS.md`,
-  checks that `checks.sh` passes, and commits. With a GitHub `origin` and `gh` signed in, jobs deliver through pull
-  requests. Push that commit before the first run because jobs branch from `origin/<base>`. Without them, jobs run
-  locally and merge into the local base branch.
+- **Brainstorming** is available directly from the skill picker. The installer registers a short pointer in
+  `.agents/skills/planning-brainstorming/` for Codex and `.claude/skills/planning-brainstorming/` for Claude Code.
+  Both read the same installed skill. Brainstorming never starts a Factory job.
+- **Factory sets up the project on the first job.** It configures and verifies the project's checks, writes the
+  dashboard, updates project instructions and commits the setup. The job starts once that setup reaches its base
+  branch. With GitHub delivery, this can require approval to push or merge the setup. Use `$factory setup` in Codex
+  or `/factory setup` in Claude Code if you want to prepare a project in advance or revisit its settings.
 - **Codex loads a project's agents only once you trust the project.** Until then, `.codex/agents/*.toml` are ignored and the factory's roles don't appear as agent types. Trust it when Codex first asks in that folder, or run `codex exec --trust` there once.
 - **The factory's UI and UX reviewers drive a browser.** Unless a project's `AGENTS.md` names another browser workflow, install [agent-browser](https://github.com/vercel-labs/agent-browser) once per machine: `npm install -g agent-browser && agent-browser install`. Without it they can only read the code.
 - **Claude Code and Codex share it.** One install covers both, and setup's files serve both. Run the factory from one of them at a time per project, because two orchestrators can pick up the same job. The dashboard counts both tools' subagents: tokens always, and dollars for models listed in `prices_usd_per_mtok` in `factory/config.json`. Add your Codex models' prices there to see their cost. Costs count only subagents started from a session in this repository, and only from each job's start, so run the factory from the project, not from a session in another folder.

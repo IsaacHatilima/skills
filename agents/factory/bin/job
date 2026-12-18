@@ -7,6 +7,7 @@ it and refuses anything else. Branch and PR effects that belong to a transition
 orchestrator never improvises them.
 
 Usage:
+  job setup-status              report needs-setup or ready without changing the project
   job init                      set up factory/ (never overwrites config.json or checks.sh)
   job queue                     local jobs to start, resume or hand back to a person
   job create <title> [--base <branch>] [--source <provider>] [--key <key>] [--url <url>]
@@ -55,7 +56,7 @@ from factorylib.jobfiles import (  # noqa: E402
     all_jobs, dispatch_lock, job_dir, now, prompt_header, resolve, save)
 from factorylib.project import (  # noqa: E402
     Refused, base_branch, config, delivery, die, jobs_dir, repo, require, run, skill_paths)
-from factorylib.setup import init  # noqa: E402
+from factorylib.setup import init, setup_status  # noqa: E402
 from factorylib.transitions import (  # noqa: E402
     TERMINAL, WAITING, advance, check_rejectable, escalate, git, head, locally_merged, refresh_skills,
     require_slot, running, sync)
@@ -361,6 +362,7 @@ def cmd_header(arg, role=None):
 
 
 COMMANDS = {
+    ("setup-status", 0): lambda a: print(setup_status()),
     ("init", None): lambda a: cmd_init(a),
     ("queue", 0): lambda a: cmd_queue(),
     ("create", None): cmd_create,

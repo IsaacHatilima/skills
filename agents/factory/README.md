@@ -4,7 +4,7 @@ Factory turns a description into a reviewed, documented pull request. Run `/fact
 
 ```text
 /factory <description>         create a local job and build it
-/factory setup                 prepare a project once: config, checks, AGENTS.md
+/factory setup                 prepare or revisit project settings explicitly
 /factory run                   drain and resume the local queue
 /factory run <job>             start or resume one local job
 /factory mitarbo <task-key>    read one named Mitarbo task and build its request
@@ -125,7 +125,18 @@ If neither command is available, it stops before writing files. You can override
 
 Every installation includes Factory, brainstorming, learning and all quality skills. Selecting any stack also installs TypeScript. The installer never overwrites a file that differs without `--force`, and writes nothing when any would be.
 
-Then, in each project, run `/factory setup` (`$factory setup` in Codex) once. It needs a git repository with a commit on its base branch and `python3` 3.10 or later. A GitHub `origin` and an authenticated `gh` are optional: with them, jobs deliver as pull requests; without them, jobs run and merge locally (`delivery` in `factory/config.json`: `auto`, `github` or `local`). It writes `factory/config.json`, `factory/checks.sh` and `factory/dashboard.html`, ignores `factory/jobs/` and `.worktrees/`, fills `checks.sh` with the project's real lint, typecheck, test and build commands, adds a Software factory section to `AGENTS.md` (project purpose, security hot spots, design system, users, what a person must always see), verifies, and commits on the current branch. With GitHub delivery, push that commit before the first run: jobs branch from `origin/<base>`. Local jobs branch from the local base branch. If a tool an index names isn't on `PATH`, add it to `tools` in `factory/config.json`, such as `"domain-driver": "node ~/Development/domain-driver/dist/index.js"`.
+Start a job directly with `$factory <description>` in Codex or `/factory <description>` in Claude Code. The
+assistant checks `job setup-status` before starting work. On a new project or one with missing or placeholder
+checks, it runs the setup workflow and then continues the original request. The explicit `setup` command remains
+available to prepare a project ahead of time. Questions and brainstorming do not trigger setup.
+
+Setup needs a Git repository with a commit on its base branch and Python 3.10 or later. It configures
+`factory/config.json`, adapts `factory/checks.sh` to the project's checks, writes `factory/dashboard.html`, ignores
+`factory/jobs/` and `.worktrees/`, and records project guidance in `AGENTS.md`. It verifies and commits these
+changes before the first job. The setup must reach the job's base branch. With a GitHub `origin` and a signed-in
+`gh`, this can require approval to push or merge a setup PR. Otherwise jobs run and merge locally. You can choose
+`auto`, `github` or `local` with `delivery` in `factory/config.json`. If a tool an index names is missing from
+`PATH`, add it to `tools` there, such as `"domain-driver": "node ~/Development/domain-driver/dist/index.js"`.
 
 ## Dashboard
 

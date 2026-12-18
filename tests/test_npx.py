@@ -41,7 +41,13 @@ class NpxTest(unittest.TestCase):
             npx = ["npx", "--yes", (root / package["filename"]).as_uri()]
             self.assertEqual(run(packed, *npx, "--list"), run(direct, ROOT / "install", "--list"))
             run(direct, ROOT / "install", "--project", ".", "all")
-            run(packed, *npx, "--project", ".", "all")
+            output = run(packed, *npx, "--project", ".", "all")
+            self.assertNotIn("factory setup", output.lower())
+            self.assertNotIn("Before using Factory", output)
+            for directory in (".claude", ".agents"):
+                pointer = packed / directory / "skills/planning-brainstorming/SKILL.md"
+                self.assertIn("name: planning-brainstorming\n", pointer.read_text())
+                self.assertIn("`.ai/skills/planning-brainstorming/SKILL.md`", pointer.read_text())
 
             def files(project):
                 return {path.relative_to(project) for path in project.rglob("*") if path.is_file()}

@@ -32,6 +32,8 @@ in AGENTS.md.
   <root>/.ai/skills/catalog.md            the catalog the factory resolves skills from
   <root>/.ai/skills/<group>/index.md      a group's index, with each installed group that has one
   <root>/.ai/skills/factory/              the factory: AGENT.md, bin/, templates/, references/
+  <root>/.claude/skills/planning-brainstorming/SKILL.md  /planning-brainstorming in Claude Code
+  <root>/.agents/skills/planning-brainstorming/SKILL.md  $planning-brainstorming in Codex
   <root>/.claude/skills/factory/SKILL.md  a pointer that makes /factory a Claude Code command
   <root>/.agents/skills/factory/SKILL.md  a pointer that makes $factory a Codex skill
   <root>/.claude/agents/<role>.md         the factory's agents for Claude Code
@@ -41,8 +43,7 @@ Each agent keeps the model, reasoning effort and tools set in its source file
 under agents/factory/. The instruction files keep everything outside their
 block. Other existing files that differ are left alone unless you pass --force;
 when any would be overwritten, nothing is written. Installing never removes a
-stack you deselect. Before using Factory, run `/factory setup`
-(`$factory setup` in Codex) once in each project.
+stack you deselect. Factory prepares each project on the first job.
 """
 
 import argparse
@@ -57,6 +58,8 @@ SOURCE = Path(__file__).resolve().parent
 FACTORY = SOURCE / "agents" / "factory"
 SKILLS = SOURCE / "skills"
 HOSTS = {"claude": "Claude Code", "codex": "Codex"}
+COMMAND_DIRS = {"claude": ".claude/skills", "codex": ".agents/skills"}
+BRAINSTORMING = "planning-brainstorming"
 FACTORY_COMMANDS = {"claude": "/factory", "codex": "$factory"}
 STACKS = {
     "laravel-rust": "Laravel Rust",
@@ -421,18 +424,30 @@ def factory_adapter(root, user):
     ])
 
 
+def plan_commands(files, root, hosts, user):
+    """Expose the two interactive commands while keeping their instructions in the shared library."""
+    relative = f"{BRAINSTORMING}/SKILL.md"
+    page = root / skills_home(root, user) / relative
+    fields, _ = frontmatter(files[page][0].decode(), relative)
+    brainstorming = "\n".join([
+        "---", f"name: {BRAINSTORMING}", f"description: {json.dumps(fields['description'])}", "---", "",
+        f"Read `{skills_ref(root, user)}/{relative}` in full and follow it for the user's request.", "",
+    ])
+    factory = factory_adapter(root, user)
+    for host in hosts:
+        commands = root / COMMAND_DIRS[host]
+        files[commands / BRAINSTORMING / "SKILL.md"] = (brainstorming.encode(), False)
+        files[commands / "factory" / "SKILL.md"] = (factory.encode(), False)
+    if "codex" in hosts:
+        files[root / COMMAND_DIRS["codex"] / "factory" / "agents" / "openai.yaml"] = (
+            (FACTORY / "agents" / "openai.yaml").read_bytes(), False)
+
+
 def plan_factory(files, root, hosts, user):
     home = skills_home(root, user)
     bundle = root / home / "factory"
     for rel, data in factory_files():
         files[bundle / rel] = (data, rel in EXECUTABLE)
-    adapter = factory_adapter(root, user).encode()
-    if "claude" in hosts:
-        files[root / ".claude" / "skills" / "factory" / "SKILL.md"] = (adapter, False)
-    if "codex" in hosts:
-        files[root / ".agents" / "skills" / "factory" / "SKILL.md"] = (adapter, False)
-        files[root / ".agents" / "skills" / "factory" / "agents" / "openai.yaml"] = (
-            (FACTORY / "agents" / "openai.yaml").read_bytes(), False)
     factory_ref = ('"$HOME"' if user else '"$CLAUDE_PROJECT_DIR"') + f"/{home}/factory"
     for fields, body in roles():
         if "claude" in hosts:
@@ -455,6 +470,7 @@ def plan(root, hosts, groups, user):
         index = SKILLS / group / "index.md"
         if index.is_file():
             files[home / group / "index.md"] = (index.read_bytes(), False)
+    plan_commands(files, root, hosts, user)
     return files
 
 
@@ -577,7 +593,8 @@ def plan_format_ignore(files, root, user):
         return set()
     # Whole folders the installer owns, then single files it adds to shared folders (.claude/agents/).
     # Formatters this targets don't format .toml, so Codex agents need no entry.
-    folders = [f"/{skills_home(root, user)}/", "/.agents/skills/factory/", "/.claude/skills/factory/"]
+    folders = [f"/{skills_home(root, user)}/"]
+    folders += [f"/{directory}/{name}/" for directory in COMMAND_DIRS.values() for name in ("factory", BRAINSTORMING)]
     # What this run writes, plus what an earlier run installed, so a partial reinstall keeps every entry.
     earlier = [root / f.strip("/") / "x" for f in folders if (root / f.strip("/")).is_dir()]
     earlier += [root / ".claude" / "agents" / f"{fields['name']}.md" for fields, _ in roles()
@@ -674,14 +691,11 @@ def interactive():
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
-def summary(root, groups, hosts, written, total):
+def summary(root, groups, written, total):
     stacks = ", ".join(STACKS[group] for group in groups if group in STACKS)
     lines = [f"{written} of {total} files written under {root} ({total - written} already current).",
              f"Stacks: {stacks} and TypeScript." if stacks else "Shared tools only.",
-             f"Included: {shared_tools()}.",
-             "Before using Factory, run setup once per project."]
-    for host in hosts:
-        lines.append(f"  {HOSTS[host]:<15}{FACTORY_COMMANDS[host]} setup")
+             f"Included: {shared_tools()}."]
     return "\n".join(lines)
 
 
@@ -710,7 +724,7 @@ def main(argv):
     if clashes and not args.force:
         raise InstallError("these files exist and differ; rerun with --force to overwrite them:\n  "
                            + "\n  ".join(clashes))
-    print(summary(root, groups, hosts, write(files), len(files)))
+    print(summary(root, groups, write(files), len(files)))
     for note in notes(root, files, hosts, user=not args.project):
         print(f"\nNote: {note}")
 
