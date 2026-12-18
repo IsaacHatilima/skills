@@ -45,7 +45,9 @@ export const name = (max: number) =>
   z.string().trim().min(1).max(max).transform((value) => value.replace(/\p{L}[\p{L}\p{M}'’]*/gu, lowerRest));
 
 export const words = (max: number) =>
-  z.string().trim().min(1).max(max).transform((value) => value.replace(/(^|\s)(\p{Ll})/gu, (_, space: string, letter: string) => space + letter.toLocaleUpperCase()));
+  z.string().trim().min(1).max(max).transform((value) =>
+    value.replace(/(^|\s)(\p{Ll})/gu, (_, space: string, letter: string) => space + letter.toLocaleUpperCase()),
+  );
 
 export const sentence = (max: number) =>
   z.string().trim().min(1).max(max).transform((value) => value.charAt(0).toLocaleUpperCase() + value.slice(1));
@@ -53,7 +55,11 @@ export const sentence = (max: number) =>
 export const identifier = (max: number) => z.string().trim().min(1).max(max).toLowerCase();
 
 export const optional = <T extends z.ZodType<string, string>>(schema: T) =>
-  z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? null : value), schema.nullable().optional());```
+  z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    schema.nullable().optional(),
+  );
+```
 
 ## Partial updates
 

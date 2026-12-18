@@ -481,6 +481,13 @@ def skills_block(skills, where, factory):
         f"`{where}/catalog.md` indexes them and {mapping}; a skill that names another one by "
         f"its bare name means the same group.", "",
     ]
+    # Code skills and the factory bring quality skills with them, even on a single-skill install.
+    if factory or any(name.startswith(f"{QUALITY}-") for name in skills):
+        catalog = (SKILLS / "catalog.md").read_text()
+        rule = re.search(r"^## Code line length\n\n(.+?)(?=\n## |\Z)", catalog, re.M | re.S)
+        if not rule:
+            raise InstallError("skills/catalog.md is missing the Code line length section")
+        lines += [rule.group(1).strip(), ""]
     if rows:
         lines += ["| Skill | Use when |", "|---|---|", *rows]
     if factory:

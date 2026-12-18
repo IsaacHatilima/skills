@@ -24,6 +24,8 @@ A new path from changed code into an old problem is a finding. Sending user inpu
 
 Rules from a selected skill count as project guidance. In a Laravel Rust app with the domain-driven block in `AGENTS.md`, the layout it declares is the agreed architecture: judge whether each piece is in its declared place, not whether the place should exist.
 
+Apply the shared 120-character limit in `catalog.md` to changed code. Respect its exceptions for UI rendering, email templates, PDF generation and similar layouts. In a mixed file, check the application logic separately.
+
 ## Verify before you report
 
 - Read the code behind every claim. If the claim depends on lines the diff doesn't show, such as imports, callers, or a sibling handler, open the file. If you can't, write it as a question under Notes.

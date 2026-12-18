@@ -50,7 +50,12 @@ func GetPost(post models.Post) PostDetails {
 In `list_posts_action.go` take the `pagination.Page` and sort returned by `validation.ReadListPosts`. Keep filter parsing and defaults in `list_posts_validation.go`. The following imports `context`, `fmt`, `net/url`, `go.laravel.com/model`, `go.laravel.com/pagination` and the app's `models`.
 
 ```go
-func ListPosts(ctx context.Context, user *models.User, sort string, page pagination.Page) (*pagination.Paginator[models.Post], error) {
+func ListPosts(
+	ctx context.Context,
+	user *models.User,
+	sort string,
+	page pagination.Page,
+) (*pagination.Paginator[models.Post], error) {
 	query := model.Query[models.Post]().WhereEq("user_id", user.ID)
 	if sort == "title" {
 		query = query.OrderBy("title").OrderBy("id")

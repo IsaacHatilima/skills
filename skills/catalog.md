@@ -2,6 +2,10 @@
 
 Any workflow can select skills from this library. Selection depends on its task and required capabilities; the invoking workflow defines its own steps, roles, report paths, and completion rules.
 
+## Code line length
+
+When writing or reviewing code in any stack, keep new and changed lines to **120 characters** or fewer, including indentation. Wrap long argument lists, calls and expressions at natural breaks. UI rendering and styles, email templates, PDF generation and similar layout code may exceed the limit. The limit still applies to application logic in the same files.
+
 ## Resolve skill files
 
 Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `laravel-go/<name>/SKILL.md`, `laravel-php/<name>/SKILL.md`, `nest/<name>/SKILL.md`, `typescript/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. Laravel Rust, Laravel Go, Laravel PHP, Nest, TypeScript, planning and knowledge skills are installed when picked; the quality skills come with any Laravel Rust, Laravel Go, Laravel PHP, Nest or TypeScript skill or the factory. The project's `AGENTS.md` and `CLAUDE.md` point agents there.

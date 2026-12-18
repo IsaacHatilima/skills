@@ -44,6 +44,8 @@ Every skill lives in `skills/<group>/<name>/SKILL.md`. Use lowercase, hyphenated
 
 The checklist offers `laravel-rust`, `laravel-go`, `laravel-php`, `nest`, `typescript`, `planning` and `knowledge`. The `quality` skills come with any stack skill, TypeScript skill or the factory. Planning and knowledge alone skip them. The installer ignores earlier skills kept in `skills/archive/`.
 
+All coding skills share a [120-character line limit](skills/catalog.md#code-line-length). UI rendering, styles, email templates, PDF generation and similar layout code can run longer. The installer includes this rule in the agent instructions even when you select just one coding skill.
+
 [Laravel Go](skills/laravel-go/index.md) pairs with the starter's `.agents/skills/` and the guides bundled with `go.laravel.com`. Each domain keeps its HTTP code in `handlers/<resource>/handler.go`, permissions in `policy.go`, typed inputs and rules in `validation/`, and business operations and queries in `actions/`. Each operation has its own validation and action files.
 
 ## Installing

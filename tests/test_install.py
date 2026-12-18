@@ -245,6 +245,7 @@ class InstallTest(unittest.TestCase):
             installed = {p.parent.name for p in (project / ".ai/skills").glob("*/SKILL.md")}
             self.assertFalse({name for name in installed if name.startswith("quality-")}, selection)
             self.assertNotIn("| `quality-", (project / "AGENTS.md").read_text(), selection)
+            self.assertNotIn("120 characters", (project / "AGENTS.md").read_text(), selection)
             self.assertNotIn("Quality skills:", out, selection)
 
     def test_a_planning_install_keeps_quality_skills_already_there(self):
@@ -303,6 +304,19 @@ class InstallTest(unittest.TestCase):
         self.assertNotIn("hooks:", (self.project / ".claude/agents/reviewer-code.md").read_text())
 
     # ---- instruction files
+
+    def test_code_installs_share_one_line_limit_with_both_hosts(self):
+        for choice in ("laravel-rust-models", "laravel-go-handlers", "laravel-php-models",
+                       "nest-dtos", "typescript-best-practices", "factory", "all"):
+            project = self.tmp / choice
+            project.mkdir()
+            self.install(choice, "--project", str(project))
+            for name in ("AGENTS.md", "CLAUDE.md"):
+                text = (project / name).read_text()
+                self.assertEqual(text.count("120 characters"), 1, (choice, name))
+                for exception in ("UI", "email templates", "PDF generation"):
+                    self.assertIn(exception, text, (choice, name))
+                self.assertNotIn("## Resolve skill files", text)
 
     def test_instruction_files_point_at_the_skills_and_keep_their_text(self):
         (self.project / "CLAUDE.md").write_text("# App for Claude\n")

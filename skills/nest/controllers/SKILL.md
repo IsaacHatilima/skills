@@ -40,7 +40,11 @@ export class CreateProjectController {
   constructor(private readonly service: CreateProjectService) {}
 
   @Post()
-  @ApiEnvelope(HttpStatus.CREATED, ProjectSchema, [HttpStatus.BAD_REQUEST, HttpStatus.UNAUTHORIZED, HttpStatus.CONFLICT])
+  @ApiEnvelope(HttpStatus.CREATED, ProjectSchema, [
+    HttpStatus.BAD_REQUEST,
+    HttpStatus.UNAUTHORIZED,
+    HttpStatus.CONFLICT,
+  ])
   handle(@CurrentAuth() auth: AuthPrincipal, @Body() body: CreateProjectDto): Promise<Project> {
     return this.service.handle(auth, body);
   }
