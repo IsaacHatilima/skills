@@ -10,6 +10,10 @@ From the project directory, open the stack picker with Node.js and `npx`. This r
 npx github:IsaacHatilima/skills --project .
 ```
 
+The installer looks for the `codex` and `claude` commands on `PATH`. The picker shows which assistants it will set up.
+If it finds neither, it stops before writing any files. For an editor-only install, CI or a shared project, you can
+choose `--host codex`, `--host claude` or `--host both` yourself.
+
 Press **→** to see the skills in the highlighted stack and **←** to hide them. Select one or more stacks with **Space** and press **Enter**. Each selection installs the entire stack plus TypeScript. With no stacks checked, **Enter** installs only the shared tools. Every installation includes brainstorming, learning, Factory and all quality skills.
 
 Omit `--project .` to install for your account. To list the choices or skip the picker, pass the same arguments as [`./install`](#installing).
@@ -18,6 +22,7 @@ Omit `--project .` to install for your account. To list the choices or skip the 
 npx github:IsaacHatilima/skills --list
 npx github:IsaacHatilima/skills --project . laravel-go
 npx github:IsaacHatilima/skills --project . basic
+npx github:IsaacHatilima/skills --project . --host both basic
 ```
 
 If you prefer a local checkout, you can run the Python installer directly without Node.js.
@@ -78,7 +83,9 @@ It needs `git` and `python3` 3.10 or later. Everything goes into your home direc
 ./install laravel-rust laravel-php nest    # multiple stacks
 ./install all                              # every stack
 ./install --project ~/code/app laravel-go  # install into one project
-./install --host codex basic               # only Codex (or --host claude)
+./install --host codex basic               # only Codex, regardless of detection
+./install --host claude basic              # only Claude Code
+./install --host both basic                # both assistants, even if neither command is on PATH
 ```
 
 | Key | Action |
@@ -93,13 +100,30 @@ It needs `git` and `python3` 3.10 or later. Everything goes into your home direc
 
 Fully installed stacks start checked. A partial installation shows its installed count and starts unchecked. Clearing a stack leaves existing files in place. In scripts or CI, pass a stack name, `basic` or `all`.
 
-Every skill has one copy, in `.ai/skills/` (`~/.ai/skills/` for your account). Claude Code and Codex find it through a managed block that the installer writes into the project's `AGENTS.md` and `CLAUDE.md` (or `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`): where the skills are, and each installed skill with its "use when". Everything outside the block is left as it is, and a `CLAUDE.md` that imports `@AGENTS.md` gets no second copy of it. The block's heading is `## Installed skills`, so it doesn't repeat a project's own `## Skills` section.
+Both project and account installs default to `--host auto`. The installer checks for executable commands without
+running them. Existing project files and settings directories do not count as installed assistants. Rerunning the
+installer leaves files for any other assistant in place. You can use `--list` even if neither command is available.
+
+Each skill has one copy in `.ai/skills/` (`~/.ai/skills/` for your account). Laravel Boost projects use `.skills/`
+because Boost manages `.ai/skills/`. For each detected or selected assistant, the installer adds an
+`## Installed skills` block listing the skills and when to use them. It preserves everything outside the block.
+
+| Assistant | Project instructions | Account instructions |
+|---|---|---|
+| Codex | `AGENTS.md` | `~/.codex/AGENTS.md` |
+| Claude Code | `CLAUDE.md` | `~/.claude/CLAUDE.md` |
+
+When `CLAUDE.md` imports `@AGENTS.md`, the shared block goes in `AGENTS.md` once. If a project has `AGENTS.md` and
+no `CLAUDE.md`, the installer creates `CLAUDE.md` with that import when setting up Claude Code.
 
 In a project whose formatter reads `.prettierignore` (it has one, or `package.json` names Prettier, oxfmt or vite-plus), the installer also lists the files it installs in a managed block there, so a fresh install passes the project's format check. They stay the installer's copies: formatted to the project's style, the next install would see them as changed.
 
 - **Skills.** Each `skills/laravel-rust/<name>/` becomes `.ai/skills/laravel-rust-<name>/`, with that `name`.
 - **Catalog.** `skills/catalog.md` goes to `.ai/skills/catalog.md`. The factory resolves skills through it.
-- **Factory.** Every install puts Factory in `.ai/skills/factory/`. Claude Code and Codex register commands only from their own folders, so `.claude/skills/factory/SKILL.md` (`/factory`) and `.agents/skills/factory/SKILL.md` (`$factory`) are short pointers to it. Its roles become `.claude/agents/<name>.md` (with `tools`, `model` and `effort` from `claude-tools`, `claude-model` and `claude-effort`) and `.codex/agents/<name>.toml` (with `model` and `model_reasoning_effort` from `codex-model` and `codex-reasoning-effort`, and the Markdown body as `developer_instructions`). Run `/factory setup` once in each project where you want to use Factory.
+- **Factory.** Every install puts Factory in `.ai/skills/factory/`. Each detected or selected assistant gets its own
+  command and roles. Claude Code uses `.claude/skills/factory/SKILL.md` (`/factory`) and `.claude/agents/<name>.md`.
+  Codex uses `.agents/skills/factory/SKILL.md` (`$factory`) and `.codex/agents/<name>.toml`. Each role keeps its
+  [assistant-specific settings](agents/factory/README.md).
 
 To update, rerun the same `npx` command or pull your local checkout and rerun `./install`. If installed files differ, review the listed paths before adding `--force` to overwrite them.
 
@@ -107,7 +131,11 @@ To update, rerun the same `npx` command or pull your local checkout and rerun `.
 
 - **Start a new session.** Claude Code and Codex read `CLAUDE.md`, `AGENTS.md`, agents and commands when a session starts, so an open session won't see the install.
 - **Skills need nothing else.** Agents read the block in the instruction files and open the skill a task needs.
-- **Before using Factory, run `/factory setup` once per project**, run from either tool. Setup writes `factory/config.json`, `factory/checks.sh` and the dashboard, adds a factory section to `AGENTS.md`, checks that `checks.sh` passes, and commits. With a GitHub `origin` and `gh` signed in, jobs deliver through pull requests: push that commit before the first `/factory run`, because jobs branch from `origin/<base>`. Without them, jobs run locally and merge into the local base branch.
+- **Run Factory setup once per project.** Use `$factory setup` in Codex or `/factory setup` in Claude Code.
+  Setup writes `factory/config.json`, `factory/checks.sh` and the dashboard, adds a factory section to `AGENTS.md`,
+  checks that `checks.sh` passes, and commits. With a GitHub `origin` and `gh` signed in, jobs deliver through pull
+  requests. Push that commit before the first run because jobs branch from `origin/<base>`. Without them, jobs run
+  locally and merge into the local base branch.
 - **Codex loads a project's agents only once you trust the project.** Until then, `.codex/agents/*.toml` are ignored and the factory's roles don't appear as agent types. Trust it when Codex first asks in that folder, or run `codex exec --trust` there once.
 - **The factory's UI and UX reviewers drive a browser.** Unless a project's `AGENTS.md` names another browser workflow, install [agent-browser](https://github.com/vercel-labs/agent-browser) once per machine: `npm install -g agent-browser && agent-browser install`. Without it they can only read the code.
 - **Claude Code and Codex share it.** One install covers both, and setup's files serve both. Run the factory from one of them at a time per project, because two orchestrators can pick up the same job. The dashboard counts both tools' subagents: tokens always, and dollars for models listed in `prices_usd_per_mtok` in `factory/config.json`. Add your Codex models' prices there to see their cost. Costs count only subagents started from a session in this repository, and only from each job's start, so run the factory from the project, not from a session in another folder.

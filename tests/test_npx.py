@@ -16,7 +16,12 @@ class NpxTest(unittest.TestCase):
     def test_packed_installer_matches_a_checkout(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
+            commands = root / "bin"
+            commands.mkdir()
+            for name in ("claude", "codex"):
+                (commands / name).symlink_to(shutil.which("node"))
             env = {**os.environ, "HOME": str(root), "npm_config_offline": "true",
+                   "PATH": os.pathsep.join([str(commands), os.environ["PATH"]]),
                    "npm_config_cache": str(root / "cache")}
 
             def run(cwd, *args):
@@ -42,6 +47,7 @@ class NpxTest(unittest.TestCase):
                 return {path.relative_to(project) for path in project.rglob("*") if path.is_file()}
 
             self.assertTrue((packed / "AGENTS.md").is_file())
+            self.assertTrue((packed / "CLAUDE.md").is_file())
             self.assertEqual(files(packed), files(direct))
             for path in files(direct):
                 self.assertEqual((packed / path).read_bytes(), (direct / path).read_bytes(), path)

@@ -129,7 +129,7 @@ class PickerTest(unittest.TestCase):
 
         screen.addnstr.side_effect = draw
         with patch("curses.wrapper", side_effect=lambda run: run(screen)), patch("curses.curs_set"):
-            selected = self.installer.pick(self.installer.choices())
+            selected = self.installer.pick(self.installer.choices(), ("codex",))
         self.assertTrue(all(max(frame) < size[0] for frame in frames))
         return selected, ["\n".join(frame.values()) for frame in frames]
 
@@ -137,7 +137,8 @@ class PickerTest(unittest.TestCase):
         selected, frames = self.run_picker(["j", " ", "\n"])
         self.assertEqual(selected, ["laravel-go"])
         self.assertIn("[x] Laravel Go", frames[-1])
-        self.assertIn("Always included", frames[-1])
+        self.assertIn("Always included for Codex", frames[-1])
+        self.assertNotIn("Claude Code", frames[-1])
         self.assertIn("TypeScript is included with your stacks.", frames[-1])
 
     def test_arrows_show_and_hide_the_highlighted_stack_without_toggling_it(self):
@@ -201,14 +202,18 @@ class PickerTest(unittest.TestCase):
         installer = load_installer()
         with tempfile.TemporaryDirectory() as tmp, patch.object(installer, "interactive", return_value=True):
             root = Path(tmp)
-            with patch.object(installer, "pick", side_effect=[None, []]), patch("builtins.print"):
+            with patch.object(installer, "pick", side_effect=[None, []]) as pick, patch("builtins.print"), \
+                    patch.object(installer.shutil, "which", side_effect=lambda name: name == "claude"):
                 installer.main(["--project", tmp])
+                self.assertEqual(pick.call_args.args[1], ("claude",))
                 self.assertEqual(list(root.iterdir()), [])
                 installer.main(["--project", tmp])
             home = root / ".ai/skills"
             expected = {f"{p.parent.name}-{p.name}" for p in skill_dirs(["planning", "knowledge", "quality"])}
             self.assertEqual({p.parent.name for p in home.glob("*/SKILL.md")}, expected)
             self.assertTrue((home / "factory/AGENT.md").is_file())
+            self.assertTrue((root / "CLAUDE.md").is_file())
+            self.assertFalse((root / "AGENTS.md").exists())
 
     def test_arrows_and_vim_keys_move_and_wrap(self):
         self.assertEqual(self.step("KEY_DOWN", 0, set(), 3)[0], 1)

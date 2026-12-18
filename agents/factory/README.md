@@ -111,13 +111,17 @@ From this repository's root:
 ./install basic --project ~/code/app --host claude   # into one project, Claude Code only
 ```
 
+The installer adds commands, agents and instructions for each assistant it finds on `PATH` (`claude` or `codex`).
+If neither command is available, it stops before writing files. You can override detection with `--host claude`,
+`--host codex` or `--host both`. The assistants share one Factory installation and one project setup.
+
 | Installed at `<root>` (`~` by default, or the project with `--project`) | For |
 |---|---|
 | `.ai/skills/factory/` | the one copy of the factory: AGENT.md, bin/, templates/, references/ |
 | `.ai/skills/catalog.md`, `.ai/skills/<group>-<name>/` | the installed skills, one copy each |
 | `.claude/skills/factory/SKILL.md`, `.claude/agents/*.md` | Claude Code: the `/factory` pointer and the ten agents |
 | `.agents/skills/factory/SKILL.md`, `.codex/agents/*.toml` | Codex: the `$factory` pointer and the ten agents |
-| A block in `AGENTS.md` and `CLAUDE.md` | where every agent finds the skills |
+| A block in `AGENTS.md` for Codex or `CLAUDE.md` for Claude Code | where each agent finds the skills |
 
 Every installation includes Factory, brainstorming, learning and all quality skills. Selecting any stack also installs TypeScript. The installer never overwrites a file that differs without `--force`, and writes nothing when any would be.
 

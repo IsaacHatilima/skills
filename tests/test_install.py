@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 try:
     import tomllib
@@ -84,12 +85,21 @@ class InstallTest(unittest.TestCase):
         self.project = self.tmp / "app"
         self.project.mkdir()
         self.skills = self.project / ".ai" / "skills"
+        # Control which assistants exist independently of the developer's machine.
+        self.bin = self.tmp / "bin"
+        self.bin.mkdir()
+        (self.bin / "python3").symlink_to(sys.executable)
+        (self.bin / "git").symlink_to(shutil.which("git"))
+        for host in ("claude", "codex"):
+            command = self.bin / host
+            command.write_text("#!/bin/sh\nexit 1\n")
+            command.chmod(0o755)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def install(self, *args, check=True, home=None):
-        env = {**os.environ, "HOME": str(home or self.tmp / "home")}
+        env = {**os.environ, "HOME": str(home or self.tmp / "home"), "PATH": str(self.bin)}
         res = subprocess.run([str(self.installer), *args], capture_output=True, text=True, env=env,
                              stdin=subprocess.DEVNULL)
         if check:
@@ -211,6 +221,8 @@ class InstallTest(unittest.TestCase):
         self.assertFalse(self.skills.exists())
 
     def test_list_shows_stacks_and_shared_tools_without_writing_anything(self):
+        (self.bin / "claude").unlink()
+        (self.bin / "codex").unlink()
         out = self.install("--list", "--project", str(self.project)).stdout
         self.assertRegex(out, r"(?m)^  laravel-rust\s+Laravel Rust\s+2 skills$")
         self.assertRegex(out, r"(?m)^  nest\s+NestJS\s+1 skill$")
@@ -448,7 +460,58 @@ class InstallTest(unittest.TestCase):
         subprocess.run(["git", "init", "-q", str(self.project)], check=True)
         self.assertNotIn("Note:", self.install("all", "--project", str(self.project)).stdout)
 
+    def test_only_codex_available_installs_its_files_and_preserves_claude_instructions(self):
+        (self.bin / "claude").unlink()
+        self.boost_project()
+        (self.project / "CLAUDE.md").write_text("@AGENTS.md\n")
+        out = self.install("laravel-go", "--project", self.project).stdout
+        self.assertIn("$factory setup", out)
+        self.assertNotIn("Claude", out)
+        self.assertIn("`$factory` in Codex", (self.project / "AGENTS.md").read_text())
+        self.assertNotIn("Claude Code", (self.project / "AGENTS.md").read_text())
+        self.assertTrue((self.project / ".agents/skills/factory/SKILL.md").is_file())
+        self.assertTrue((self.project / ".codex/agents/builder.toml").is_file())
+        self.assertFalse((self.project / ".claude").exists())
+        self.assertEqual((self.project / "CLAUDE.md").read_text(), "@AGENTS.md\n")
+
+    def test_only_claude_available_installs_its_files_for_a_project_and_an_account(self):
+        (self.bin / "codex").unlink()
+        home = self.tmp / "home"
+        home.mkdir()
+        for root, args, instructions in ((self.project, ("--project", self.project), "CLAUDE.md"),
+                                         (home, (), ".claude/CLAUDE.md")):
+            with self.subTest(root=root):
+                out = self.install("basic", *args).stdout
+                self.assertIn("/factory setup", out)
+                self.assertNotIn("Codex", out)
+                self.assertIn("`/factory` in Claude Code", (root / instructions).read_text())
+                self.assertNotIn("`$factory`", (root / instructions).read_text())
+                self.assertTrue((root / ".ai/skills/planning-brainstorming/SKILL.md").is_file())
+                self.assertTrue((root / ".claude/skills/factory/SKILL.md").is_file())
+                self.assertTrue((root / ".claude/agents/builder.md").is_file())
+                for path in (".codex", ".agents", "AGENTS.md"):
+                    self.assertFalse((root / path).exists(), path)
+
+    def test_no_executable_hosts_stops_before_writing_and_allows_explicit_override(self):
+        (self.bin / "claude").unlink()
+        (self.bin / "codex").chmod(0o644)
+        (self.project / ".codex").mkdir()
+        (self.project / "CLAUDE.md").write_text("# Team notes\n")
+        result = self.install("basic", "--project", self.project, check=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("PATH", result.stderr)
+        for name in ("claude", "codex", "both"):
+            self.assertIn(f"--host {name}", result.stderr)
+        self.assertEqual(sorted(p.name for p in self.project.rglob("*")), [".codex", "CLAUDE.md"])
+        self.assertEqual((self.project / "CLAUDE.md").read_text(), "# Team notes\n")
+        out = self.install("basic", "--project", self.project, "--host", "both").stdout
+        self.assertIn("/factory setup", out)
+        self.assertIn("$factory setup", out)
+        self.assertTrue((self.project / ".claude/agents/builder.md").is_file())
+        self.assertTrue((self.project / ".codex/agents/builder.toml").is_file())
+
     def test_one_host_writes_only_its_instruction_file(self):
+        (self.bin / "codex").unlink()
         self.install("all", "--project", str(self.project), "--host", "codex")
         self.assertTrue((self.project / "AGENTS.md").is_file())
         self.assertFalse((self.project / "CLAUDE.md").exists())

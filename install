@@ -2,7 +2,7 @@
 """Install whole skill stacks and the shared tools for your account or one project.
 
 Usage:
-  ./install [--project <dir>] [--host claude|codex|both] [--force]     open the stack picker
+  ./install [--project <dir>] [--host auto|claude|codex|both] [--force]  open the stack picker
   ./install <stack> [<stack> ...] [--project <dir>] ...               install whole stacks
   ./install basic                                                     shared tools only
   ./install all                                                       all stacks
@@ -14,14 +14,18 @@ left hides them. Use Page Up and Page Down for long lists. Space toggles a
 stack and a toggles all stacks. Enter installs even with no stacks selected.
 Press q or escape to cancel without writing anything.
 
+By default, install for each of claude and codex found on PATH. If neither
+command is available, choose --host claude, --host codex or --host both.
+
 Without --project, everything goes into your home directory, for every
 project. Every skill has one copy, in <root>/.ai/skills/, with <root> your
 home directory or the project; a project whose composer.json requires
 laravel/boost gets <root>/.skills/ instead, since Boost owns .ai/skills. Agents
 find it through a managed block in the instruction files: AGENTS.md and
 CLAUDE.md in a project, or ~/.codex/AGENTS.md and ~/.claude/CLAUDE.md for your
-account. A project with an AGENTS.md and no CLAUDE.md gets a CLAUDE.md that
-imports it (`@AGENTS.md`), and the block goes in AGENTS.md.
+account. When installing for Claude Code, a project with an AGENTS.md and no
+CLAUDE.md gets a CLAUDE.md that imports it (`@AGENTS.md`), and the block goes
+in AGENTS.md.
 
   <root>/.ai/skills/<group>-<name>/       each installed skill, such as laravel-rust-models
   <root>/.ai/skills/quality-<name>/       every quality skill
@@ -44,6 +48,7 @@ stack you deselect. Before using Factory, run `/factory setup`
 import argparse
 import json
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -51,6 +56,8 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parent
 FACTORY = SOURCE / "agents" / "factory"
 SKILLS = SOURCE / "skills"
+HOSTS = {"claude": "Claude Code", "codex": "Codex"}
+FACTORY_COMMANDS = {"claude": "/factory", "codex": "$factory"}
 STACKS = {
     "laravel-rust": "Laravel Rust",
     "laravel-go": "Laravel Go",
@@ -242,7 +249,7 @@ def skill_page(names, width, rows, page):
     return lines, page, pages
 
 
-def pick(items):
+def pick(items, hosts):
     """Show a checklist of items in the terminal. Returns the chosen keys, or None if cancelled."""
     import curses
     import os
@@ -255,6 +262,7 @@ def pick(items):
         page = None  # Collapsed. Only stack rows take focus.
         chosen = {i for i, (_, _, checked) in enumerate(items) if checked}
         required = shared_tools()
+        targets = " and ".join(HOSTS[host] for host in hosts)
         while True:
             height, width = screen.getmaxyx()
             body = height - 5  # Two header lines and three footer lines.
@@ -285,7 +293,7 @@ def pick(items):
                         put(screen, line, detail, width, curses.A_NORMAL)
                         line += 1
             footer = line + 1 if rows > len(items) else line
-            put(screen, footer, "Always included", width, curses.A_BOLD)
+            put(screen, footer, f"Always included for {targets}", width, curses.A_BOLD)
             put(screen, footer + 1, required, width, curses.A_NORMAL)
             note = "TypeScript is included with your stacks." if chosen else "Enter installs only the shared tools."
             put(screen, footer + 2, note, width, curses.A_DIM)
@@ -458,15 +466,17 @@ def instruction_files(root, hosts, user):
     if user:
         return ([root / ".codex" / "AGENTS.md"] if "codex" in hosts else []) + \
                ([root / ".claude" / "CLAUDE.md"] if "claude" in hosts else [])
+    if "claude" not in hosts:
+        return [root / "AGENTS.md"]
     claude = root / "CLAUDE.md"
     # A CLAUDE.md that imports AGENTS.md would load the block twice. One that doesn't exist yet, in a project
     # with an AGENTS.md, will be written as that import (see plan_instructions).
     imports_agents = re.search(r"^@AGENTS\.md\s*$", claude.read_text(), re.M) if claude.exists() \
         else (root / "AGENTS.md").exists()
     out = []
-    if "codex" in hosts or ("claude" in hosts and imports_agents):
+    if "codex" in hosts or imports_agents:
         out.append(root / "AGENTS.md")
-    if "claude" in hosts and not imports_agents:
+    if not imports_agents:
         out.append(claude)
     return out
 
@@ -497,7 +507,7 @@ def example_ids(skills):
     return [example for example in (first, quality_example) if example]
 
 
-def skills_block(skills, where):
+def skills_block(skills, where, hosts):
     when = lambda text: re.sub(r"^use when\s+", "", text, flags=re.I).replace("|", "/")  # noqa: E731
     rows = [f"| `{name}` | {when(description)} |" for name, description in skills.items()]
     ids = [(f"{group}/{name}", native(name, group)) for group, name in example_ids(skills)]
@@ -518,8 +528,8 @@ def skills_block(skills, where):
     if not rule:
         raise InstallError("skills/catalog.md is missing the Code line length section")
     lines += [rule.group(1).strip(), "", "| Skill | Use when |", "|---|---|", *rows]
-    lines += ["", f"The software factory runs as `/factory` in Claude Code and `$factory` in Codex. "
-                  f"Its workflow is `{where}/factory/AGENT.md`."]
+    commands = " and ".join(f"`{FACTORY_COMMANDS[host]}` in {HOSTS[host]}" for host in hosts)
+    lines += ["", f"The software factory runs as {commands}. Its workflow is `{where}/factory/AGENT.md`."]
     return "\n".join(lines + ["", "Installed by the skills repository's `./install`; edit outside this block.",
                                BLOCK_END])
 
@@ -535,7 +545,7 @@ def merge_block(text, block, start=BLOCK_START, end=BLOCK_END):
 def plan_instructions(files, root, hosts, user):
     """Add each instruction file, merged, to files. Returns their paths."""
     skills = {k: v for k, v in installed_skills(root, files, user).items() if k != "factory"}
-    block = skills_block(skills, skills_ref(root, user))
+    block = skills_block(skills, skills_ref(root, user), hosts)
     paths = instruction_files(root, hosts, user)
     for path in paths:
         current = path.read_text() if path.exists() else ""
@@ -586,7 +596,7 @@ def plan_format_ignore(files, root, user):
     return {path}
 
 
-def notes(root, files, user):
+def notes(root, files, hosts, user):
     """Warnings about a project install that the agents can't fully use as it stands."""
     if user:
         return []
@@ -596,7 +606,8 @@ def notes(root, files, user):
                    f"in {SKILLS_HOME}/ is still there, where Boost reads it as its own: remove the folders this "
                    f"installer put there once you've checked nothing else uses them.")
     claude, boost_config = root / "CLAUDE.md", root / "config" / "boost.php"
-    if uses_boost(root) and claude.exists() and re.search(r"^@AGENTS\.md\s*$", claude.read_text(), re.M) \
+    if "claude" in hosts and uses_boost(root) and claude.exists() \
+            and re.search(r"^@AGENTS\.md\s*$", claude.read_text(), re.M) \
             and not (boost_config.is_file() and "guidelines_path" in boost_config.read_text()):
         out.append("CLAUDE.md imports AGENTS.md, and `boost:update` also writes Boost's guidelines into CLAUDE.md "
                    "once it exists, so Claude reads them twice. To keep one copy, publish Boost's config and set "
@@ -641,9 +652,22 @@ def parse_args(argv):
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--project", type=Path, help="install into this project instead of your home directory")
     target.add_argument("--user", action="store_true", help="install into your home directory (the default)")
-    parser.add_argument("--host", choices=("claude", "codex", "both"), default="both")
+    parser.add_argument("--host", choices=("auto", *HOSTS, "both"), default="auto",
+                        help="choose which assistants to set up (default: detect claude and codex on PATH)")
     parser.add_argument("--force", action="store_true", help="overwrite existing files that differ")
     return parser.parse_args(argv)
+
+
+def resolve_hosts(host):
+    if host == "both":
+        return tuple(HOSTS)
+    if host != "auto":
+        return (host,)
+    detected = tuple(name for name in HOSTS if shutil.which(name))
+    if not detected:
+        raise InstallError("neither claude nor codex was found on PATH. "
+                           "Choose --host claude, --host codex or --host both.")
+    return detected
 
 
 def interactive():
@@ -656,10 +680,8 @@ def summary(root, groups, hosts, written, total):
              f"Stacks: {stacks} and TypeScript." if stacks else "Shared tools only.",
              f"Included: {shared_tools()}.",
              "Before using Factory, run setup once per project."]
-    if "claude" in hosts:
-        lines.append("  Claude Code    /factory setup")
-    if "codex" in hosts:
-        lines.append("  Codex          $factory setup")
+    for host in hosts:
+        lines.append(f"  {HOSTS[host]:<15}{FACTORY_COMMANDS[host]} setup")
     return "\n".join(lines)
 
 
@@ -672,14 +694,14 @@ def main(argv):
     if not root.is_dir():
         raise InstallError(f"{root} isn't a directory")
     names = args.names
+    if not names and not interactive():
+        raise InstallError("name a stack, basic or all (see --list), or run in a terminal to pick from a menu")
+    hosts = resolve_hosts(args.host)
     if not names:
-        if not interactive():
-            raise InstallError("name a stack, basic or all (see --list), or run in a terminal to pick from a menu")
-        names = pick(choices(installed(root, not args.project)))
+        names = pick(choices(installed(root, not args.project)), hosts)
         if names is None:
             print("Cancelled; nothing installed.")
             return
-    hosts = ("claude", "codex") if args.host == "both" else (args.host,)
     groups = resolve(names)
     files = plan(root, hosts, groups, user=not args.project)
     merged = plan_instructions(files, root, hosts, user=not args.project)
@@ -689,7 +711,7 @@ def main(argv):
         raise InstallError("these files exist and differ; rerun with --force to overwrite them:\n  "
                            + "\n  ".join(clashes))
     print(summary(root, groups, hosts, write(files), len(files)))
-    for note in notes(root, files, user=not args.project):
+    for note in notes(root, files, hosts, user=not args.project):
         print(f"\nNote: {note}")
 
 
