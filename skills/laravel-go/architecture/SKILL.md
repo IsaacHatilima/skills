@@ -5,13 +5,13 @@ description: "Use when starting a Laravel Go feature, organizing packages by dom
 
 # Laravel Go architecture
 
-Applies to: Go apps using `go.laravel.com`, including `handlers/`, `routes/`, `models/`, `actions/`, `services/` and `resources/js/`.
+Applies to: Go apps using `go.laravel.com`, including `handlers/`, `routes/`, `models/`, `actions/`, `services/`, `resources/js/` and `tests/`.
 
 Read the project's `writing-laravel-go-apps` skill and the installed `structure.md`, `context.md` and relevant subsystem guide. Run `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh` from the app root, or `go list -m -f '{{.Dir}}/docs' go.laravel.com`. Use the version the app builds against. The domain boundaries below replace the starter examples that put form types and simple model calls in handlers.
 
 ## One domain at a time
 
-For a posts feature that creates and displays a post, start with these files. Add other operations as routes need them. Create the tree by hand when the project has no Go scaffolder.
+This example shows a posts domain with a full set of CRUD operations and Inertia pages. Create only the files and folders the feature uses. Build the tree by hand when the project has no Go scaffolder.
 
 ```text
 routes/web.go
@@ -19,17 +19,37 @@ handlers/posts/
   handler.go                              package posts
   policy.go                               package posts
   validation/
-    create_post_validation.go             package validation
+    list_posts_validation.go              package validation
     get_post_validation.go
+    create_post_validation.go
+    update_post_validation.go
+    delete_post_validation.go
   actions/
-    create_post_action.go                 package actions
+    list_posts_action.go                  package actions
     get_post_action.go
+    create_post_action.go
+    update_post_action.go
+    delete_post_action.go
 models/post.go
 database/factories/post.go
 database/migrations/<timestamp>_create_posts_table.go
 database/migrations/migrations.go
-resources/js/pages/Posts/Show.tsx
-tests/feature/posts_test.go
+resources/js/pages/Posts/
+  components/
+    post-form.tsx
+  hooks/
+    use-post-form.ts
+  types/
+    post.ts
+  Index.tsx
+  Show.tsx
+  Create.tsx
+  Edit.tsx
+tests/
+  feature/
+    posts_test.go                         package feature_test
+  unit/
+    posts_test.go                         package unit_test
 ```
 
 Read the module path from `go.mod`. For `module app` the handler imports `app/handlers/posts/actions` and `app/handlers/posts/validation`. Inside the validation package the framework's `go.laravel.com/validation` provides `validation.For`. Alias imports only where two packages actually share a name in the same file.
@@ -43,7 +63,9 @@ Read the module path from `go.mod`. For `module app` the handler imports `app/ha
 | Business decisions, queries, writes, transaction, return shape | `actions/<operation>_action.go` |
 | Columns, relationships, model-specific enums and scopes | `models/<entity>.go` |
 | Configuration and construction of app services | `bootstrap/app.go` and `services/services.go` |
-| Domain page components, hooks and types used by several pages | `resources/js/pages/Posts/{components,hooks,types}/` |
+| Inertia pages and the components, hooks and types shared within the domain | `resources/js/pages/Posts/` and its `components/`, `hooks/` and `types/` folders |
+| Feature tests for HTTP, Inertia, database changes and background work | `tests/feature/posts_test.go` using `tests.New(t)` |
+| Unit tests for pure domain rules and transformations | `tests/unit/posts_test.go` using Go's `testing` package |
 
 ## Trace a request
 

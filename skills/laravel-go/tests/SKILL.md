@@ -5,11 +5,16 @@ description: "Use when choosing, writing or running Laravel Go tests for HTTP be
 
 # Laravel Go tests
 
-Applies to: `tests/tests.go`, `tests/feature/*_test.go` and focused Go package tests.
+Applies to: `tests/tests.go`, `tests/feature/*_test.go`, `tests/unit/*_test.go` and focused Go package tests.
 
 Pair with `testing-laravel-go-apps` and the installed `testing.md`. Look up subsystem fakes and assertions in the testing section of the subsystem's guide.
 
-## Set up the application
+## Choose the test layer
+
+- **Feature tests** go in `tests/feature/posts_test.go` (`package feature_test`) when they need HTTP, Inertia, persistence or application services. A direct action test that writes to the database belongs here too.
+- **Unit tests** go in `tests/unit/posts_test.go` (`package unit_test`) for exported domain logic that runs without the application, such as a rule deciding when a post can be published. Use plain Go tests without `tests.New(t)`. Keep tests that need unexported symbols beside their Go package.
+
+## Set up the application for feature tests
 
 Use `package feature_test` and the project's `tests.New(t)`. Inspect its environment, drivers and `laraveltest.RefreshDatabase` settings before running database tests. Use an isolated test configuration. The starter derives numbered test databases from the configured PostgreSQL or MySQL URL, or uses in-memory SQLite. An explicit config override may target the configured database directly. Keep request, setup and assertions on the same client and transaction.
 
@@ -88,4 +93,4 @@ Use the application's actual encoding. Send `url.Values` for a browser form and 
 - Lead with HTTP tests for a feature. Add a direct action test for a branch also reached by a job, command or second handler. Exercise persistence through the real test database.
 - Install fakes before the request. Use `queuetest.New(client)` for dispatch, `eventtest.New(client)` for events or `mailtest.New(client)` for mail. Assert the intended payload and absence of unexpected work. The starter's sync queue otherwise runs the job during the request.
 - Test the worker separately with `client.Attempt(job).AssertSucceeded()` and assert state. Exercise retries or duplicate delivery when relevant. Call listener and scheduled logic directly. Use `client.Travel` or `client.Freeze` for time.
-- Run a focused test such as `go test ./tests/feature -run Post -count=1`, then `go test ./...`. Report which database driver and checks actually ran.
+- Run a focused test such as `go test ./tests/... -run Post -count=1`, then `go test ./...`. Report which database driver and checks actually ran.

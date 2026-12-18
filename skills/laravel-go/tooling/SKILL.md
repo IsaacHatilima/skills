@@ -15,7 +15,7 @@ Start from the directory owning `go.mod`. Read the project's `writing-laravel-go
 |---|---|---|
 | Go formatting | `gofmt -l` followed by the changed Go paths | Any printed path needs formatting. Apply `gofmt -w` only to the intended files. |
 | Static analysis | `go vet ./...` | All packages including tests, with the module's actual build settings |
-| Focused test | `go test ./tests/feature -run Post -count=1` | Confirm the intended tests ran and the test database is isolated. |
+| Focused tests | `go test ./tests/... -run Post -count=1` | Confirm the intended feature and unit tests ran and the feature test database is isolated. |
 | Full suite | `go test ./...` | Include affected jobs, listeners and commands. |
 | Compilation | `go build ./...` | Check all packages and the application entry point. |
 | Registered routes | `go run . route:list --middleware` | Compare names, verbs, parameters and middleware to the handler callers. |
