@@ -1,6 +1,6 @@
 # Quality
 
-Applies to: every stack. The quality skills install with any stack skill or the factory.
+Applies to: every stack. Every installation includes all quality skills, even when no stack is selected.
 
 They are the reviewers' standard, not the builder's: the builder keeps its own simplify pass and the stack's lint skill. Every spec assigns every skill marked Required to the roles named here, whatever the stack and whether or not those reviewers are routed. The factory refuses a READY spec without them, and one that isn't installed makes the spec BLOCKED, like a missing stack skill.
 

@@ -4,24 +4,27 @@ These skills teach coding agents the conventions of [Laravel Rust](https://larav
 
 ## Quick start
 
-From the project directory, open the skill picker with Node.js and `npx`. This runs the installer from GitHub without requiring a local checkout. You still need Git and Python 3.10 or later.
+From the project directory, open the stack picker with Node.js and `npx`. This runs the installer from GitHub without requiring a local checkout. You still need Git and Python 3.10 or later.
 
 ```bash
 npx github:IsaacHatilima/skills --project .
 ```
 
+Select one or more stacks with **Space** and press **Enter**. Each selection installs the entire stack plus TypeScript. With no stacks checked, **Enter** installs only the shared tools. Every installation includes brainstorming, learning, Factory and all quality skills.
+
 Omit `--project .` to install for your account. To list the choices or skip the picker, pass the same arguments as [`./install`](#installing).
 
 ```bash
 npx github:IsaacHatilima/skills --list
-npx github:IsaacHatilima/skills --project . laravel-go-models laravel-go-migrations
+npx github:IsaacHatilima/skills --project . laravel-go
+npx github:IsaacHatilima/skills --project . basic
 ```
 
 If you prefer a local checkout, you can run the Python installer directly without Node.js.
 
 ```bash
 git clone https://github.com/IsaacHatilima/skills.git ~/skills
-~/skills/install                      # pick skills from a checklist, for your account
+~/skills/install                      # choose stacks for your account
 ~/skills/install --project ~/code/app # or for one project
 ```
 
@@ -40,7 +43,7 @@ skills/
   typescript/<name>/       TypeScript rules for any stack
   planning/brainstorming/  brainstorm and grill an idea, one question at a time
   knowledge/learning/      retrieve and record project lessons
-  quality/<name>/          review skills, installed with any stack or TypeScript skill or the factory
+  quality/<name>/          review skills included in every install
   archive/                 the previous skills; never installed
 tests/                     python3 -m unittest discover -s tests
 ```
@@ -57,9 +60,9 @@ Add future workflows under `agents/<name>/`, with an `AGENT.md` entrypoint and t
 
 Every skill lives in `skills/<group>/<name>/SKILL.md`. Use lowercase, hyphenated names and YAML `name` and `description` fields that say when to use the skill. Add supporting files only when needed. Register each skill in [the catalog](skills/catalog.md) as `<group>/<name>`. It installs as `<group>-<name>`.
 
-The checklist offers `laravel-rust`, `laravel-go`, `laravel-php`, `nest`, `typescript`, `planning` and `knowledge`. The `quality` skills come with any stack skill, TypeScript skill or the factory. Planning and knowledge alone skip them. The installer ignores earlier skills kept in `skills/archive/`.
+Choose complete stacks in the picker or on the command line. The four stack names are `laravel-rust`, `laravel-go`, `laravel-php` and `nest`. The picker counts skills from each stack's folders, so new skills join the stack automatically. TypeScript installs once even if you select multiple stacks. Use `basic` for the shared tools alone. Individual skill names are no longer accepted as installation arguments. The installer skips `skills/archive/`.
 
-All coding skills share a [120-character line limit](skills/catalog.md#code-line-length). UI rendering, styles, email templates, PDF generation and similar layout code can run longer. The installer includes this rule in the agent instructions even when you select just one coding skill.
+All coding skills share a [120-character line limit](skills/catalog.md#code-line-length). UI rendering, styles, email templates, PDF generation and similar layout code can run longer. The installer includes this rule in the agent instructions.
 
 [Laravel Go](skills/laravel-go/index.md) pairs with the starter's `.agents/skills/` and the guides bundled with `go.laravel.com`. Each domain keeps its HTTP code in `handlers/<resource>/handler.go`, permissions in `policy.go`, typed inputs and rules in `validation/`, and business operations and queries in `actions/`. Each operation has its own validation and action files.
 
@@ -68,20 +71,17 @@ All coding skills share a [120-character line limit](skills/catalog.md#code-line
 It needs `git` and `python3` 3.10 or later. Everything goes into your home directory, for every project, unless you pass `--project`.
 
 ```bash
-./install                             # a checklist of every skill and the factory
-./install --list                      # what can be installed
-./install laravel-rust-models clippy  # a bare name works when only one group has it
-./install laravel-go-architecture laravel-go-handlers laravel-go-validation laravel-go-actions
-./install laravel-php-models          # models and handlers need their group prefix
-./install planning-brainstorming      # skills outside the stacks
-./install factory                     # only the factory
-./install factory knowledge-learning  # the factory, with project lessons for its agents
-./install all                         # every skill and the factory
-./install --project ~/code/app        # into one project instead of your account
-./install --host codex                # only Codex (or --host claude)
+./install                                  # open the stack picker
+./install --list                           # show stacks, skill counts and shared tools
+./install basic                            # shared tools only
+./install laravel-go                       # one stack plus TypeScript and the shared tools
+./install laravel-rust laravel-php nest    # multiple stacks
+./install all                              # every stack
+./install --project ~/code/app laravel-go  # install into one project
+./install --host codex basic               # only Codex (or --host claude)
 ```
 
-In the checklist, ↑/↓ (or j/k) move, **space** selects, **a** selects or clears everything, **enter** installs and **q** or **esc** quits. Skills already installed in the target start selected. Deselecting one doesn't remove it. Without a terminal (in a script or CI), name what to install.
+In the picker, **↑/↓** or **j/k** move, **Space** toggles a stack, **a** selects or clears all stacks, **Enter** installs and **q** or **Esc** cancels without writing. Fully installed stacks start checked. A partial installation shows its installed count and starts unchecked. Clearing a stack leaves existing files in place. In scripts or CI, pass a stack name, `basic` or `all`.
 
 Every skill has one copy, in `.ai/skills/` (`~/.ai/skills/` for your account). Claude Code and Codex find it through a managed block that the installer writes into the project's `AGENTS.md` and `CLAUDE.md` (or `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`): where the skills are, and each installed skill with its "use when". Everything outside the block is left as it is, and a `CLAUDE.md` that imports `@AGENTS.md` gets no second copy of it. The block's heading is `## Installed skills`, so it doesn't repeat a project's own `## Skills` section.
 
@@ -89,7 +89,7 @@ In a project whose formatter reads `.prettierignore` (it has one, or `package.js
 
 - **Skills.** Each `skills/laravel-rust/<name>/` becomes `.ai/skills/laravel-rust-<name>/`, with that `name`.
 - **Catalog.** `skills/catalog.md` goes to `.ai/skills/catalog.md`. The factory resolves skills through it.
-- **Factory.** Selecting `factory` puts it in `.ai/skills/factory/`. Claude Code and Codex register commands only from their own folders, so `.claude/skills/factory/SKILL.md` (`/factory`) and `.agents/skills/factory/SKILL.md` (`$factory`) are short pointers to it. Its roles become `.claude/agents/<name>.md` (with `tools`, `model` and `effort` from `claude-tools`, `claude-model` and `claude-effort`) and `.codex/agents/<name>.toml` (with `model` and `model_reasoning_effort` from `codex-model` and `codex-reasoning-effort`, and the Markdown body as `developer_instructions`). Then run `/factory setup` once in each project.
+- **Factory.** Every install puts Factory in `.ai/skills/factory/`. Claude Code and Codex register commands only from their own folders, so `.claude/skills/factory/SKILL.md` (`/factory`) and `.agents/skills/factory/SKILL.md` (`$factory`) are short pointers to it. Its roles become `.claude/agents/<name>.md` (with `tools`, `model` and `effort` from `claude-tools`, `claude-model` and `claude-effort`) and `.codex/agents/<name>.toml` (with `model` and `model_reasoning_effort` from `codex-model` and `codex-reasoning-effort`, and the Markdown body as `developer_instructions`). Run `/factory setup` once in each project where you want to use Factory.
 
 To update, rerun the same `npx` command or pull your local checkout and rerun `./install`. If installed files differ, review the listed paths before adding `--force` to overwrite them.
 
@@ -97,7 +97,7 @@ To update, rerun the same `npx` command or pull your local checkout and rerun `.
 
 - **Start a new session.** Claude Code and Codex read `CLAUDE.md`, `AGENTS.md`, agents and commands when a session starts, so an open session won't see the install.
 - **Skills need nothing else.** Agents read the block in the instruction files and open the skill a task needs.
-- **The factory needs `/factory setup` once per project**, run from either tool. Setup writes `factory/config.json`, `factory/checks.sh` and the dashboard, adds a factory section to `AGENTS.md`, checks that `checks.sh` passes, and commits. With a GitHub `origin` and `gh` signed in, jobs deliver through pull requests: push that commit before the first `/factory run`, because jobs branch from `origin/<base>`. Without them, jobs run locally and merge into the local base branch.
+- **Before using Factory, run `/factory setup` once per project**, run from either tool. Setup writes `factory/config.json`, `factory/checks.sh` and the dashboard, adds a factory section to `AGENTS.md`, checks that `checks.sh` passes, and commits. With a GitHub `origin` and `gh` signed in, jobs deliver through pull requests: push that commit before the first `/factory run`, because jobs branch from `origin/<base>`. Without them, jobs run locally and merge into the local base branch.
 - **Codex loads a project's agents only once you trust the project.** Until then, `.codex/agents/*.toml` are ignored and the factory's roles don't appear as agent types. Trust it when Codex first asks in that folder, or run `codex exec --trust` there once.
 - **The factory's UI and UX reviewers drive a browser.** Unless a project's `AGENTS.md` names another browser workflow, install [agent-browser](https://github.com/vercel-labs/agent-browser) once per machine: `npm install -g agent-browser && agent-browser install`. Without it they can only read the code.
 - **Claude Code and Codex share it.** One install covers both, and setup's files serve both. Run the factory from one of them at a time per project, because two orchestrators can pick up the same job. The dashboard counts both tools' subagents: tokens always, and dollars for models listed in `prices_usd_per_mtok` in `factory/config.json`. Add your Codex models' prices there to see their cost. Costs count only subagents started from a session in this repository, and only from each job's start, so run the factory from the project, not from a session in another folder.

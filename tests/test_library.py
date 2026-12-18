@@ -3,8 +3,10 @@
 import importlib.machinery
 import importlib.util
 import re
+import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILLS = ROOT / "skills"
@@ -19,7 +21,7 @@ def load_installer():
 
 
 GROUPS = ("laravel-rust", "laravel-go", "laravel-php", "nest", "typescript", "planning", "knowledge", "quality")
-OFFERED = ("laravel-rust", "laravel-go", "laravel-php", "nest", "typescript", "planning", "knowledge")
+STACKS = ("laravel-rust", "laravel-go", "laravel-php", "nest")
 INDEXED = ("laravel-rust", "laravel-go", "laravel-php", "nest", "typescript", "quality")
 
 
@@ -67,10 +69,12 @@ class LibraryTest(unittest.TestCase):
                 if not target.startswith("http"):
                     self.assertTrue((skill / target).exists(), f"{skill.name}: {target}")
 
-    def test_the_installer_offers_the_stack_planning_and_knowledge_skills_and_the_factory(self):
-        keys = [key for key, _ in load_installer().choices()]
-        expected = [f"{group}-{p.name}" for group in OFFERED for p in skill_dirs([group])]
-        self.assertEqual(keys, expected + ["factory"])
+    def test_the_picker_offers_whole_stacks_with_live_counts(self):
+        rows = load_installer().choices()
+        self.assertEqual([key for key, _, _ in rows], list(STACKS))
+        for key, description, checked in rows:
+            self.assertIn(f"{len(skill_dirs([key]))} skills", description)
+            self.assertFalse(checked)
 
     def test_no_active_skill_points_into_the_archive(self):
         for skill in skill_dirs():
@@ -98,14 +102,51 @@ class LibraryTest(unittest.TestCase):
         required = re.findall(r"(?m)^\| `quality/([a-z-]+)` \| [^|]+ \| yes \|", text)
         self.assertEqual(sorted(required), sorted(p.name for p in skill_dirs(["quality"])))
 
-    def test_the_factory_s_skill_names_are_offered(self):
-        keys = {key for key, _ in load_installer().choices()}
-        self.assertLessEqual({"planning-brainstorming", "knowledge-learning"}, keys)
+    def test_basic_and_empty_selection_install_the_same_required_groups(self):
+        installer = load_installer()
+        self.assertEqual(installer.resolve([]), installer.resolve(["basic"]))
+        self.assertEqual(set(installer.resolve([])), {"planning", "knowledge", "quality"})
+        self.assertCountEqual(installer.resolve(["all"]), GROUPS)
+        self.assertCountEqual(installer.resolve(["laravel-go", "nest", "nest"]),
+                              ["laravel-go", "nest", "typescript", "planning", "knowledge", "quality"])
 
 
 class PickerTest(unittest.TestCase):
     def setUp(self):
         self.step = load_installer().picker_step
+
+    def test_selecting_go_in_the_menu_takes_one_toggle(self):
+        installer = load_installer()
+        screen = Mock()
+        screen.getmaxyx.return_value = (24, 80)
+        screen.get_wch.side_effect = ["j", " ", "\n"]
+        with patch("curses.wrapper", side_effect=lambda run: run(screen)), patch("curses.curs_set"):
+            self.assertEqual(installer.pick(installer.choices()), ["laravel-go"])
+        rendered = [call.args[2] for call in screen.addnstr.call_args_list]
+        self.assertTrue(any("[x] Laravel Go" in text for text in rendered))
+        self.assertIn("Always included", rendered)
+        self.assertIn("TypeScript is included with your stacks.", rendered)
+
+    def test_only_complete_stacks_start_selected(self):
+        installed = {f"laravel-go-{p.name}" for p in skill_dirs(["laravel-go"])}
+        installed.update({"laravel-php-models", "quality-review", "typescript-best-practices"})
+        rows = load_installer().choices(installed)
+        self.assertEqual([key for key, _, checked in rows if checked], ["laravel-go"])
+        php = next(description for key, description, _ in rows if key == "laravel-php")
+        self.assertIn("1 installed", php)
+
+    def test_quitting_writes_nothing_and_empty_enter_installs_the_shared_tools(self):
+        installer = load_installer()
+        with tempfile.TemporaryDirectory() as tmp, patch.object(installer, "interactive", return_value=True):
+            root = Path(tmp)
+            with patch.object(installer, "pick", side_effect=[None, []]), patch("builtins.print"):
+                installer.main(["--project", tmp])
+                self.assertEqual(list(root.iterdir()), [])
+                installer.main(["--project", tmp])
+            home = root / ".ai/skills"
+            expected = {f"{p.parent.name}-{p.name}" for p in skill_dirs(["planning", "knowledge", "quality"])}
+            self.assertEqual({p.parent.name for p in home.glob("*/SKILL.md")}, expected)
+            self.assertTrue((home / "factory/AGENT.md").is_file())
 
     def test_arrows_and_vim_keys_move_and_wrap(self):
         self.assertEqual(self.step("KEY_DOWN", 0, set(), 3)[0], 1)

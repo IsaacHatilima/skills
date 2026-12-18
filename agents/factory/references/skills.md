@@ -19,9 +19,9 @@ Each skill group has an index beside its skills, at `<group>/index.md` under the
 
 Read every installed index whose `Applies to:` line matches a package the task touches, and select its skills by their `When` column for the roles in their `Roles` column. A skill marked `Required` goes in every spec, for those roles: the factory refuses a READY spec without it, and one that isn't installed makes the spec BLOCKED, like any missing skill.
 
-## Optional capabilities
+## Project learning
 
-Select these only when the installed catalog has them.
+Every installation includes the learning skill. For older installations, select it when available.
 
 | Skill id | Assign to | Condition |
 |---|---|---|

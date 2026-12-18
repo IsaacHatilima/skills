@@ -36,6 +36,7 @@ PHP = {
     "controllers": ("Use when writing a Laravel controller.", {}),
 }
 NEST = {"dtos": ("Use when writing a NestJS DTO.", {})}
+SHARED = {"planning-brainstorming", "knowledge-learning", "quality-review"}
 TYPESCRIPT = {"best-practices": ("Use when writing TypeScript.", {"LICENSE": "MIT License\n"})}
 
 
@@ -100,28 +101,53 @@ class InstallTest(unittest.TestCase):
 
     # ---- choosing
 
-    def test_named_skills_install_alone_with_the_stack_prefix(self):
-        self.install("laravel-rust-models", "--project", str(self.project))
-        self.assertEqual(self.installed(), {"laravel-rust-models", "quality-review"})
-        skill = self.skills / "laravel-rust-models"
-        self.assertEqual(claude_frontmatter(skill / "SKILL.md")["name"], "laravel-rust-models")
-        self.assertEqual((skill / "examples/user.rs").read_text(), "pub struct User;\n")
+    def test_basic_installs_only_shared_skills_and_factory(self):
+        self.install("basic", "--project", str(self.project))
+        self.assertEqual(self.installed(), SHARED)
         self.assertTrue((self.skills / "catalog.md").is_file())
-        for rel in (".ai/skills/factory", ".claude", ".codex", ".agents"):
-            self.assertFalse((self.project / rel).exists(), rel)
-
-    def test_prefixed_names_and_factory_can_be_combined(self):
-        self.install("laravel-rust-handlers", "factory", "--project", str(self.project))
-        self.assertEqual(self.installed(), {"laravel-rust-handlers", "quality-review"})
         self.assertTrue((self.skills / "factory/AGENT.md").is_file())
-
-    def test_skills_outside_the_stack_install_under_their_group_prefix(self):
-        self.install("planning-brainstorming", "learning", "--project", str(self.project))
-        self.assertEqual(self.installed(), {"planning-brainstorming", "knowledge-learning"})
-        for name in ("planning-brainstorming", "knowledge-learning"):
+        self.assertTrue((self.skills / "quality/index.md").is_file())
+        self.assertTrue((self.project / ".agents/skills/factory/SKILL.md").is_file())
+        self.assertTrue((self.project / ".claude/skills/factory/SKILL.md").is_file())
+        self.assertFalse((self.skills / "typescript").exists())
+        for name in SHARED:
             self.assertEqual(claude_frontmatter(self.skills / name / "SKILL.md")["name"], name)
         self.assertEqual((self.skills / "planning-brainstorming/LICENSE").read_text(), "MIT License\n")
-        self.assertIn("| `knowledge-learning` | retrieving or recording lessons. |", (self.project / "AGENTS.md").read_text())
+        text = (self.project / "AGENTS.md").read_text()
+        self.assertIn("| `knowledge-learning` | retrieving or recording lessons. |", text)
+
+    def test_each_stack_includes_all_its_skills_and_shared_tools(self):
+        for group, skills in (("laravel-rust", FIXTURE), ("laravel-go", GO), ("laravel-php", PHP), ("nest", NEST)):
+            project = self.tmp / group
+            project.mkdir()
+            self.install(group, "--project", str(project))
+            home = project / ".ai/skills"
+            expected = {f"{group}-{name}" for name in skills} | SHARED | {"typescript-best-practices"}
+            self.assertEqual({p.parent.name for p in home.glob("*/SKILL.md")}, expected, group)
+            self.assertTrue((home / "factory/AGENT.md").is_file(), group)
+            for name in expected:
+                self.assertEqual(claude_frontmatter(home / name / "SKILL.md")["name"], name, group)
+        rust = self.tmp / "laravel-rust/.ai/skills/laravel-rust-models"
+        self.assertEqual((rust / "examples/user.rs").read_text(), "pub struct User;\n")
+
+    def test_multiple_stacks_install_their_union_once(self):
+        self.install("laravel-php", "nest", "nest", "--project", str(self.project))
+        self.assertEqual(self.installed(), SHARED | {"laravel-php-models", "laravel-php-controllers",
+                                                    "nest-dtos", "typescript-best-practices"})
+        text = (self.project / "AGENTS.md").read_text()
+        for name in self.installed():
+            self.assertEqual(text.count(f"| `{name}` |"), 1, name)
+        self.assertEqual((self.skills / "typescript-best-practices/LICENSE").read_text(), "MIT License\n")
+
+    def test_new_skills_join_their_stack_automatically(self):
+        group = self.tmp / "source/skills/laravel-go"
+        for index in range(len(GO), 34):
+            name = f"extra-{index}"
+            (group / name).mkdir()
+            (group / name / "SKILL.md").write_text(f"---\nname: {name}\ndescription: Use when needed.\n---\n")
+        self.assertRegex(self.install("--list").stdout, r"laravel-go\s+Laravel Go\s+34 skills")
+        self.install("laravel-go", "--project", str(self.project))
+        self.assertEqual(len([s for s in self.installed() if s.startswith("laravel-go-")]), 34)
 
     def test_laravel_go_skills_coexist_with_the_starters_own_skills(self):
         starter = self.project / ".agents/skills/validation-and-input/SKILL.md"
@@ -130,9 +156,8 @@ class InstallTest(unittest.TestCase):
         (self.project / "AGENTS.md").write_text("# Laravel for Go\n")
         (self.project / "CLAUDE.md").write_text("@AGENTS.md\n")
 
-        self.install("laravel-go-handlers", "laravel-go-validation", "--project", str(self.project))
+        self.install("laravel-go", "--project", str(self.project))
 
-        self.assertEqual(self.installed(), {"laravel-go-handlers", "laravel-go-validation", "quality-review"})
         self.assertEqual((self.skills / "laravel-go/index.md").read_text(), "# laravel-go index\n")
         self.assertEqual(claude_frontmatter(self.skills / "laravel-go-validation/SKILL.md")["name"],
                          "laravel-go-validation")
@@ -142,50 +167,31 @@ class InstallTest(unittest.TestCase):
         self.assertIn("| `laravel-go-validation` | validating Laravel Go input. |", instructions)
         self.assertEqual((self.project / "CLAUDE.md").read_text(), "@AGENTS.md\n")
 
-    def test_laravel_php_skills_install_with_their_prefix_and_bring_the_quality_skills(self):
-        out = self.install("laravel-php-models", "controllers", "--project", str(self.project)).stdout
-        self.assertEqual(self.installed(), {"laravel-php-models", "laravel-php-controllers", "quality-review"})
-        self.assertEqual(claude_frontmatter(self.skills / "laravel-php-models/SKILL.md")["name"], "laravel-php-models")
-        self.assertIn("Skills: laravel-php-controllers, laravel-php-models.", out)
-        self.assertIn("Quality skills: quality-review.", out)
-
-    def test_nest_and_typescript_skills_install_with_their_prefix_and_bring_the_quality_skills(self):
-        for selection, expected in ((["dtos"], {"nest-dtos"}), (["typescript-best-practices"], {"typescript-best-practices"}),
-                                    (["nest-dtos", "best-practices"], {"nest-dtos", "typescript-best-practices"})):
-            project = self.tmp / ("app-" + "-".join(selection))
-            project.mkdir()
-            out = self.install(*selection, "--project", str(project)).stdout
-            skills = project / ".ai/skills"
-            self.assertEqual({p.parent.name for p in skills.glob("*/SKILL.md")}, expected | {"quality-review"}, selection)
-            for name in expected:
-                self.assertEqual(claude_frontmatter(skills / name / "SKILL.md")["name"], name, selection)
-            self.assertIn("Quality skills: quality-review.", out, selection)
-            self.assertEqual((skills / "nest/index.md").is_file(), "nest-dtos" in expected, selection)
-            self.assertFalse((skills / "typescript").exists(), selection)
-        self.assertEqual((self.tmp / "app-typescript-best-practices/.ai/skills/typescript-best-practices/LICENSE").read_text(),
-                         "MIT License\n")
-
     def test_each_installed_group_s_index_ships_beside_its_skills(self):
-        self.install("laravel-rust-models", "--project", str(self.project))
+        self.install("laravel-rust", "--project", str(self.project))
         self.assertEqual((self.skills / "laravel-rust/index.md").read_text(), "# laravel-rust index\n")
         self.assertEqual((self.skills / "quality/index.md").read_text(), "# quality index\n")
-        self.assertEqual(self.installed(), {"laravel-rust-models", "quality-review"})
         self.assertNotIn("| `laravel-rust` |", (self.project / "AGENTS.md").read_text())
 
     def test_groups_without_an_index_or_not_installed_ship_none(self):
-        self.install("planning-brainstorming", "laravel-php-models", "--project", str(self.project))
-        self.assertFalse((self.skills / "planning").exists())
-        self.assertFalse((self.skills / "laravel-php").exists())
-        self.assertFalse((self.skills / "laravel-rust").exists())
+        self.install("laravel-php", "--project", str(self.project))
+        for group in ("planning", "laravel-php", "laravel-rust", "typescript"):
+            self.assertFalse((self.skills / group).exists())
         self.assertTrue((self.skills / "quality/index.md").is_file())
 
-    def test_a_bare_name_shared_by_groups_needs_its_group(self):
-        for name, options in (("models", "laravel-rust-models or laravel-go-models or laravel-php-models"),
-                              ("handlers", "laravel-rust-handlers or laravel-go-handlers")):
-            res = self.install(name, "--project", str(self.project), check=False)
+    def test_individual_skills_and_unknown_names_are_refused_before_any_writes(self):
+        for name in ("models", "laravel-go-handlers", "dtos", "planning-brainstorming", "knowledge-learning",
+                     "quality-review", "typescript", "typescript-best-practices", "factory", "unknown"):
+            res = self.install("nest", name, "--project", str(self.project), check=False)
             self.assertEqual(res.returncode, 1)
-            self.assertIn(f"skill '{name}' is in more than one group; name it with its group: {options}", res.stderr)
-            self.assertFalse(self.skills.exists())
+            self.assertIn(f"unknown stack {name!r}", res.stderr)
+            self.assertEqual(list(self.project.iterdir()), [])
+
+    def test_basic_cannot_be_combined_with_a_stack(self):
+        res = self.install("basic", "laravel-rust", "--project", str(self.project), check=False)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("basic alone", res.stderr)
+        self.assertEqual(list(self.project.iterdir()), [])
 
     def test_all_installs_every_offered_skill_and_the_factory_but_nothing_archived(self):
         self.install("all", "--project", str(self.project))
@@ -197,72 +203,35 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((self.skills / "laravel-actions").exists())
         self.assertFalse((self.skills / "archive-laravel").exists())
 
-    def test_unknown_names_are_refused_with_what_exists(self):
-        res = self.install("actions", "--project", str(self.project), check=False)
-        self.assertEqual(res.returncode, 1)
-        self.assertIn("unknown skill 'actions'; skills: knowledge-learning, laravel-go-handlers, laravel-go-models, "
-                      "laravel-go-validation, laravel-php-controllers, laravel-php-models, "
-                      "laravel-rust-handlers, laravel-rust-models, nest-dtos, planning-brainstorming, typescript-best-practices; "
-                      "also: factory, all", res.stderr)
-        self.assertFalse(self.skills.exists())
-
-    def test_without_names_or_a_terminal_it_asks_for_names(self):
+    def test_without_names_or_a_terminal_it_asks_for_a_stack_or_basic(self):
         res = self.install("--project", str(self.project), check=False)
         self.assertEqual(res.returncode, 1)
+        self.assertIn("basic", res.stderr)
         self.assertIn("run in a terminal to pick from a menu", res.stderr)
-
-    def test_list_shows_the_skills_and_the_factory(self):
-        out = self.install("--list").stdout
-        self.assertRegex(out, r"(?m)^  laravel-rust-handlers\s+Use when writing a Laravel Rust HTTP handler\.$")
-        self.assertRegex(out, r"(?m)^  laravel-rust-models\s+Use when defining")
-        self.assertRegex(out, r"(?m)^  planning-brainstorming\s+Use when brainstorming")
-        self.assertRegex(out, r"(?m)^  knowledge-learning\s+Use when retrieving")
-        self.assertRegex(out, r"(?m)^Skills and workflows \(skills/laravel-rust/, skills/laravel-go/, skills/laravel-php/, "
-                              r"skills/nest/, skills/typescript/, skills/planning/, skills/knowledge/, agents/\):$")
-        self.assertRegex(out, r"(?m)^  factory\s+Workflow: ")
-        self.assertNotIn("actions", out)
-        self.assertRegex(out, r"(?m)^Installed with any Laravel Rust, Laravel Go, Laravel PHP, Nest or TypeScript skill "
-                              r"or the factory \(skills/quality/\): quality-review$")
-        self.assertNotRegex(out, r"(?m)^  quality-review")
-
-    def test_quality_skills_install_with_a_stack_skill_or_the_factory(self):
-        for selection in (["laravel-rust-models"], ["controllers"], ["factory"], ["all"],
-                          ["planning-brainstorming", "laravel-rust-models"]):
-            project = self.tmp / ("app-" + "-".join(selection))
-            project.mkdir()
-            out = self.install(*selection, "--project", str(project)).stdout
-            skill = project / ".ai/skills/quality-review"
-            self.assertEqual(claude_frontmatter(skill / "SKILL.md")["name"], "quality-review", selection)
-            self.assertEqual((skill / "references/checks.md").read_text(), "# Checks\n", selection)
-            self.assertIn("| `quality-review` | reviewing a diff. |", (project / "AGENTS.md").read_text(), selection)
-            self.assertIn("Quality skills: quality-review.", out, selection)
-
-    def test_planning_or_knowledge_skills_alone_install_no_quality_skills(self):
-        for selection in (["planning-brainstorming"], ["planning-brainstorming", "knowledge-learning"]):
-            project = self.tmp / ("app-" + "-".join(selection))
-            project.mkdir()
-            out = self.install(*selection, "--project", str(project)).stdout
-            installed = {p.parent.name for p in (project / ".ai/skills").glob("*/SKILL.md")}
-            self.assertFalse({name for name in installed if name.startswith("quality-")}, selection)
-            self.assertNotIn("| `quality-", (project / "AGENTS.md").read_text(), selection)
-            self.assertNotIn("120 characters", (project / "AGENTS.md").read_text(), selection)
-            self.assertNotIn("Quality skills:", out, selection)
-
-    def test_a_planning_install_keeps_quality_skills_already_there(self):
-        self.install("laravel-rust-models", "--project", str(self.project))
-        self.install("planning-brainstorming", "--project", str(self.project))
-        self.assertEqual(self.installed(), {"laravel-rust-models", "planning-brainstorming", "quality-review"})
-        self.assertIn("| `quality-review` |", (self.project / "AGENTS.md").read_text())
-
-    def test_nothing_selected_installs_no_quality_skills_either(self):
-        res = self.install("--project", str(self.project), check=False)
-        self.assertEqual(res.returncode, 1)
         self.assertFalse(self.skills.exists())
+
+    def test_list_shows_stacks_and_shared_tools_without_writing_anything(self):
+        out = self.install("--list", "--project", str(self.project)).stdout
+        self.assertRegex(out, r"(?m)^  laravel-rust\s+Laravel Rust\s+2 skills$")
+        self.assertRegex(out, r"(?m)^  nest\s+NestJS\s+1 skill$")
+        self.assertIn("basic", out)
+        self.assertIn("Brainstorming, learning, Factory and 1 quality skill", out)
+        self.assertNotIn("laravel-rust-handlers", out)
+        self.assertNotIn("archive", out)
+        self.assertEqual(list(self.project.iterdir()), [])
+
+    def test_basic_preserves_a_previous_stack(self):
+        self.install("laravel-go", "--project", str(self.project))
+        previous = self.installed()
+        self.install("basic", "--project", str(self.project))
+        self.assertEqual(self.installed(), previous)
+        self.assertIn("| `laravel-go-models` |", (self.project / "AGENTS.md").read_text())
+        self.assertEqual((self.skills / "quality-review/references/checks.md").read_text(), "# Checks\n")
 
     # ---- the factory
 
     def test_the_factory_is_complete_and_runnable(self):
-        self.install("factory", "--project", str(self.project), "--host", "claude")
+        self.install("basic", "--project", str(self.project), "--host", "claude")
         factory = self.skills / "factory"
         for rel in ("AGENT.md", "LICENSE", "references/skills.md", "bin/factorylib/transitions.py",
                     "templates/config.json", "templates/dashboard.html"):
@@ -275,7 +244,7 @@ class InstallTest(unittest.TestCase):
         self.assertIn("job header <job>", res.stdout)
 
     def test_command_pointers_name_the_one_factory(self):
-        self.install("factory", "--project", str(self.project))
+        self.install("basic", "--project", str(self.project))
         for pointer in (self.project / ".claude/skills/factory/SKILL.md", self.project / ".agents/skills/factory/SKILL.md"):
             text = pointer.read_text()
             self.assertIn("name: factory\n", text)
@@ -286,7 +255,7 @@ class InstallTest(unittest.TestCase):
 
     @unittest.skipIf(tomllib is None, "reading the Codex TOML needs Python 3.11's tomllib")
     def test_agents_keep_their_models_effort_and_tools(self):
-        self.install("factory", "--project", str(self.project))
+        self.install("basic", "--project", str(self.project))
         for role in ROLES:
             src = source_fields(role)
             claude = claude_frontmatter(self.project / ".claude/agents" / f"{role}.md")
@@ -298,7 +267,7 @@ class InstallTest(unittest.TestCase):
             self.assertIn("## ", codex["developer_instructions"])
 
     def test_builder_hook_runs_the_gate_from_ai_skills(self):
-        self.install("factory", "--project", str(self.project))
+        self.install("basic", "--project", str(self.project))
         builder = (self.project / ".claude/agents/builder.md").read_text()
         self.assertIn("""command: '"$CLAUDE_PROJECT_DIR"/.ai/skills/factory/bin/gate --hook'""", builder)
         self.assertNotIn("hooks:", (self.project / ".claude/agents/reviewer-code.md").read_text())
@@ -306,8 +275,7 @@ class InstallTest(unittest.TestCase):
     # ---- instruction files
 
     def test_code_installs_share_one_line_limit_with_both_hosts(self):
-        for choice in ("laravel-rust-models", "laravel-go-handlers", "laravel-php-models",
-                       "nest-dtos", "typescript-best-practices", "factory", "all"):
+        for choice in ("laravel-rust", "laravel-go", "laravel-php", "nest", "basic", "all"):
             project = self.tmp / choice
             project.mkdir()
             self.install(choice, "--project", str(project))
@@ -333,17 +301,18 @@ class InstallTest(unittest.TestCase):
 
     def test_the_block_s_id_example_comes_from_the_installed_skills(self):
         cases = (
-            (["laravel-php-models", "laravel-php-controllers"],
+            (["laravel-php"],
              "maps a skill id such as `laravel-php/models` to its folder, `laravel-php-models` "
              "(and `quality/review` to `quality-review`);"),
-            (["laravel-php-controllers"],
-             "maps a skill id such as `laravel-php/controllers` to its folder, `laravel-php-controllers` "
+            (["nest"],
+             "maps a skill id such as `nest/dtos` to its folder, `nest-dtos` "
              "(and `quality/review` to `quality-review`);"),
             (["all"],
              "maps a skill id such as `laravel-rust/models` to its folder, `laravel-rust-models` "
              "(and `quality/review` to `quality-review`);"),
-            (["planning-brainstorming"],
-             "maps a skill id such as `planning/brainstorming` to its folder, `planning-brainstorming`;"),
+            (["basic"],
+             "maps a skill id such as `planning/brainstorming` to its folder, `planning-brainstorming` "
+             "(and `quality/review` to `quality-review`);"),
         )
         for selection, expected in cases:
             project = self.tmp / ("app-" + "-".join(selection))
@@ -372,7 +341,7 @@ class InstallTest(unittest.TestCase):
             self.assertIn(f"\n{line}\n", text)
         self.assertNotIn(".codex", text)
         self.assertNotIn("AGENTS.md", text)
-        self.install("laravel-rust-models", "--project", str(self.project))
+        self.install("laravel-rust", "--project", str(self.project))
         self.assertEqual((self.project / ".prettierignore").read_text(), text, "a partial reinstall keeps every entry")
 
     def test_reinstalling_rewrites_the_prettierignore_block_without_duplicates(self):
@@ -392,13 +361,13 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((self.project / ".prettierignore").exists())
 
     def test_reinstalling_keeps_earlier_skills_in_the_block(self):
-        self.install("laravel-rust-models", "--project", str(self.project))
-        self.assertIn("0 of", self.install("laravel-rust-models", "--project", str(self.project)).stdout)
-        self.install("laravel-rust-handlers", "--project", str(self.project))
+        self.install("laravel-rust", "--project", str(self.project))
+        self.assertIn("0 of", self.install("laravel-rust", "--project", str(self.project)).stdout)
+        self.install("laravel-go", "--project", str(self.project))
         text = (self.project / "AGENTS.md").read_text()
         self.assertEqual(len(BLOCK.findall(text)), 1)
         self.assertIn("| `laravel-rust-models` |", text)
-        self.assertIn("| `laravel-rust-handlers` |", text)
+        self.assertIn("| `laravel-go-handlers` |", text)
 
     def test_a_claude_md_that_imports_agents_md_gets_no_second_block(self):
         (self.project / "CLAUDE.md").write_text("@AGENTS.md\n")
@@ -439,18 +408,22 @@ class InstallTest(unittest.TestCase):
     def test_a_boost_project_whose_claude_md_imports_agents_md_is_told_about_boost_s_copy(self):
         self.boost_project()
         (self.project / "AGENTS.md").write_text("# App\n")
-        out = self.install("laravel-rust-models", "--project", str(self.project)).stdout
+        out = self.install("laravel-rust", "--project", str(self.project)).stdout
         self.assertIn("Claude reads them twice", out)
         (self.project / "config").mkdir()
         (self.project / "config" / "boost.php").write_text(
             "<?php return ['agents' => ['claude_code' => ['guidelines_path' => 'AGENTS.md']]];\n")
-        out = self.install("laravel-rust-models", "--project", str(self.project)).stdout
+        out = self.install("laravel-rust", "--project", str(self.project)).stdout
         self.assertNotIn("Claude reads them twice", out)
 
     def test_a_boost_project_with_an_earlier_install_is_told_to_remove_it(self):
-        self.install("laravel-rust-models", "--project", str(self.project))
+        self.install("laravel-rust", "--project", str(self.project))
         self.boost_project()
-        out = self.install("laravel-rust-models", "--project", str(self.project)).stdout
+        blocked = self.install("laravel-rust", "--project", str(self.project), check=False)
+        self.assertEqual(blocked.returncode, 1)
+        self.assertIn(".agents/skills/factory/SKILL.md", blocked.stderr)
+        self.assertFalse((self.project / ".skills").exists())
+        out = self.install("laravel-rust", "--project", str(self.project), "--force").stdout
         self.assertTrue((self.project / ".skills/laravel-rust-models/SKILL.md").is_file())
         self.assertTrue((self.project / ".ai/skills/laravel-rust-models/SKILL.md").is_file(), "never deleted")
         self.assertIn("An earlier install in .ai/skills/ is still there", out)
@@ -459,7 +432,7 @@ class InstallTest(unittest.TestCase):
         home = self.tmp / "home"
         home.mkdir()
         (home / "composer.json").write_text('{"require": {"laravel/boost": "^1.0"}}\n')
-        self.install("laravel-rust-models", home=home)
+        self.install("laravel-rust", home=home)
         self.assertTrue((home / ".ai/skills/laravel-rust-models/SKILL.md").is_file())
 
     def test_git_ignored_installs_are_reported(self):

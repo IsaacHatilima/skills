@@ -121,7 +121,8 @@ class PipelineTest(unittest.TestCase):
         self.assertIn("nest/index.md", indexes)
         for index in indexes:
             self.assertIn(f"`{index}`", selection, "every group index the library ships has a pointer")
-        self.assertNotIn("| `", selection.split("## Optional capabilities")[0])
+        group_indexes = selection.split("## Group indexes\n", 1)[1].split("\n## ", 1)[0]
+        self.assertNotIn("| `", group_indexes)
         self.assertNotIn("quality/", (factory / "builder.md").read_text())
 
     def test_blocked_spec_goes_to_a_person(self):

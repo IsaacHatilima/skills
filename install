@@ -1,21 +1,17 @@
 #!/usr/bin/env python3
-"""Install skills, and optionally the factory, for your user account or into one project.
+"""Install whole skill stacks and the shared tools for your account or one project.
 
 Usage:
-  ./install [--project <dir>] [--host claude|codex|both] [--force]      pick in a menu
-  ./install <name> [<name> ...] [--project <dir>] ...                   name them
+  ./install [--project <dir>] [--host claude|codex|both] [--force]     open the stack picker
+  ./install <stack> [<stack> ...] [--project <dir>] ...               install whole stacks
+  ./install basic                                                     shared tools only
+  ./install all                                                       all stacks
   ./install --list
 
-Run in a terminal without names, it opens a checklist: arrow keys (or j/k)
-move, space selects, `a` selects or clears everything, enter installs and
-q quits. Names are skills from skills/laravel-rust/, skills/laravel-go/,
-skills/laravel-php/, skills/nest/, skills/typescript/, skills/planning/ and
-skills/knowledge/. Use installed names such as `laravel-go-handlers` or
-`laravel-rust-models`. A bare name like `dtos` or `brainstorming` works when
-only one group has it. Pick `factory` for the workflow or `all` for every
-skill and the factory. The quality skills in skills/quality/ (review, deslop,
-simplicity, thermo-nuclear-review, security-review) come with any stack or
-TypeScript skill or the factory. Planning and knowledge alone skip them.
+Every install includes brainstorming, learning, Factory and all quality skills.
+Use the arrow keys or j/k to move, space to toggle a stack, and a to toggle
+all stacks. Enter installs even with no stacks selected. Press q or escape to
+cancel without writing anything.
 
 Without --project, everything goes into your home directory, for every
 project. Every skill has one copy, in <root>/.ai/skills/, with <root> your
@@ -26,8 +22,8 @@ CLAUDE.md in a project, or ~/.codex/AGENTS.md and ~/.claude/CLAUDE.md for your
 account. A project with an AGENTS.md and no CLAUDE.md gets a CLAUDE.md that
 imports it (`@AGENTS.md`), and the block goes in AGENTS.md.
 
-  <root>/.ai/skills/<group>-<name>/       each skill you pick, such as laravel-rust-models
-  <root>/.ai/skills/quality-<name>/       each quality skill, with a stack or TypeScript skill or the factory
+  <root>/.ai/skills/<group>-<name>/       each installed skill, such as laravel-rust-models
+  <root>/.ai/skills/quality-<name>/       every quality skill
   <root>/.ai/skills/catalog.md            the catalog the factory resolves skills from
   <root>/.ai/skills/<group>/index.md      a group's index, with each installed group that has one
   <root>/.ai/skills/factory/              the factory: AGENT.md, bin/, templates/, references/
@@ -40,7 +36,7 @@ Each agent keeps the model, reasoning effort and tools set in its source file
 under agents/factory/. The instruction files keep everything outside their
 block. Other existing files that differ are left alone unless you pass --force;
 when any would be overwritten, nothing is written. Installing never removes a
-skill you deselect. After installing the factory, run `/factory setup`
+stack you deselect. Before using Factory, run `/factory setup`
 (`$factory setup` in Codex) once in each project.
 """
 
@@ -54,15 +50,13 @@ from pathlib import Path
 SOURCE = Path(__file__).resolve().parent
 FACTORY = SOURCE / "agents" / "factory"
 SKILLS = SOURCE / "skills"
-STACK = "laravel-rust"
-# The stack groups.
-STACKS = (STACK, "laravel-go", "laravel-php", "nest")
-# Groups whose skills write or review application code, so they bring the quality skills along.
-CODE = (*STACKS, "typescript")
-# Offered in the checklist, in this order: the stacks, TypeScript, then the skills that suit any stack.
-GROUPS = (*CODE, "planning", "knowledge")
-# Installed with any stack skill or the factory: the review agents use them on every job.
-QUALITY = "quality"
+STACKS = {
+    "laravel-rust": "Laravel Rust",
+    "laravel-go": "Laravel Go",
+    "laravel-php": "Laravel PHP",
+    "nest": "NestJS",
+}
+REQUIRED = ("planning", "knowledge", "quality")
 ROLE_FIELDS = ("name", "description", "claude-model", "claude-tools", "claude-effort",
                "codex-model", "codex-reasoning-effort")
 FACTORY_FILES = ("AGENT.md", "LICENSE", "references/skills.md")
@@ -107,18 +101,17 @@ def frontmatter(text, label):
     return fields, text[m.end():]
 
 
-def native(name, group=STACK):
+def native(name, group):
     """The installed folder of a skill: its name prefixed with its group."""
     return f"{group}-{name}"
 
 
-def library(group=STACK):
-    """[(name, description)] of every skill in a group, from skills/<group>/<name>/SKILL.md."""
-    out = []
-    for path in sorted((SKILLS / group).glob("*/SKILL.md")):
-        fields, _ = frontmatter(path.read_text(), str(path.relative_to(SOURCE)))
-        out.append((path.parent.name, fields.get("description", "")))
-    return out
+def library(group):
+    """All skill names in a group, including skills added since the last install."""
+    names = sorted(path.parent.name for path in (SKILLS / group).glob("*/SKILL.md"))
+    if not names:
+        raise InstallError(f"no skills found in skills/{group}/")
+    return names
 
 
 def roles():
@@ -148,53 +141,46 @@ def files_under(root):
 # ---- Choosing ----------------------------------------------------------------
 
 
-def offered():
-    """[(group, name, description)] of every skill offered for installation, group by group."""
-    return [(group, name, description) for group in GROUPS for name, description in library(group)]
-
-
-def choices():
-    """[(key, description)] offered for installation: every skill, then the factory."""
-    factory, _ = frontmatter((FACTORY / "SKILL.md").read_text(), "SKILL.md")
-    return [(native(name, group), description) for group, name, description in offered()] + \
-           [("factory", "Workflow: " + factory.get("description", "the software factory"))]
+def choices(present=()):
+    """A row per stack. Only complete installations start checked."""
+    rows = []
+    for group, label in STACKS.items():
+        names = library(group)
+        count = len(names)
+        installed_count = sum(native(name, group) in present for name in names)
+        description = f"{label:<15} {count:>2} {'skill' if count == 1 else 'skills'}"
+        if 0 < installed_count < count:
+            description += f"  ({installed_count} installed)"
+        rows.append((group, description, installed_count == count))
+    return rows
 
 
 def resolve(names):
-    """([(group, name)], install the factory?) for names given on the command line."""
-    skills = [(group, name) for group, name, _ in offered()]
-    keys = {native(name, group): (group, name) for group, name in skills}
-    bare = {}
-    for group, name in skills:
-        bare.setdefault(name, []).append((group, name))
-    chosen, factory = set(), False
-    for raw in names:
-        if raw == "all":
-            chosen |= set(skills)
-            factory = True
-        elif raw == "factory":
-            factory = True
-        elif raw in keys:
-            chosen.add(keys[raw])
-        elif len(bare.get(raw, [])) == 1:
-            chosen.add(bare[raw][0])
-        elif raw in bare:
-            both = " or ".join(native(name, group) for group, name in bare[raw])
-            raise InstallError(f"skill {raw!r} is in more than one group; name it with its group: {both}")
-        else:
-            have = ", ".join(sorted(keys)) or "none yet"
-            raise InstallError(f"unknown skill {raw!r}; skills: {have}; also: factory, all")
-    return sorted(chosen), factory
+    """Expand the selected stacks once for both the menu and the command line."""
+    selected = set(names)
+    unknown = selected.difference(STACKS, {"basic", "all"})
+    if unknown:
+        raise InstallError(f"unknown stack {sorted(unknown)[0]!r}. Choose {', '.join(STACKS)}, basic or all. "
+                           "Individual skills cannot be installed separately.")
+    if "basic" in selected and len(selected) > 1:
+        raise InstallError("use basic alone for the shared tools. Every stack already includes them.")
+    groups = [group for group in STACKS if group in selected or "all" in selected]
+    if groups:
+        groups.append("typescript")
+    return [*groups, *REQUIRED]
+
+
+def shared_tools():
+    count = len(library("quality"))
+    return f"Brainstorming, learning, Factory and {count} quality {'skill' if count == 1 else 'skills'}"
 
 
 def listing():
-    rows = choices()
-    width = max(len(key) for key, _ in rows)
-    lines = [f"  {key:<{width}}  {description}" for key, description in rows]
-    always = ", ".join(native(name, QUALITY) for name, _ in library(QUALITY))
-    groups = ", ".join(f"skills/{group}/" for group in GROUPS)
-    return f"Skills and workflows ({groups}, agents/):\n" + "\n".join(lines) + \
-        f"\nInstalled with any Laravel Rust, Laravel Go, Laravel PHP, Nest or TypeScript skill or the factory (skills/quality/): {always}"
+    lines = ["Stacks"]
+    lines += [f"  {group:<15} {description}" for group, description, _ in choices()]
+    lines += ["  all             Every stack", "  basic           Shared tools only", "",
+              "TypeScript comes with any selected stack.", "", "Included with every install", f"  {shared_tools()}"]
+    return "\n".join(lines)
 
 
 def uses_boost(root):
@@ -214,10 +200,8 @@ def skills_home(root, user):
 
 
 def installed(root, user):
-    """Keys of the choices already installed under root."""
     home = root / skills_home(root, user)
-    keys = {p.parent.name for p in home.glob("*/SKILL.md")}
-    return keys | ({"factory"} if (home / "factory" / "AGENT.md").exists() else set())
+    return {path.parent.name for path in home.glob("*/SKILL.md")}
 
 
 def picker_step(key, cursor, chosen, count):
@@ -238,7 +222,7 @@ def picker_step(key, cursor, chosen, count):
     return cursor, chosen, None
 
 
-def pick(items, preselected):
+def pick(items):
     """Show a checklist of items in the terminal. Returns the chosen keys, or None if cancelled."""
     import curses
     import os
@@ -247,20 +231,26 @@ def pick(items, preselected):
     def run(screen):
         curses.curs_set(0)
         screen.keypad(True)
-        cursor, chosen, top = 0, {i for i, (key, _) in enumerate(items) if key in preselected}, 0
-        hint = "↑/↓ move · space select · a all/none · enter install · q quit"
+        cursor, top = 0, 0
+        chosen = {i for i, (_, _, checked) in enumerate(items) if checked}
+        required = shared_tools()
         while True:
             height, width = screen.getmaxyx()
-            rows = max(1, height - 4)
+            rows = max(1, height - 8)
             top = min(max(top, cursor - rows + 1), cursor)
             screen.erase()
-            put(screen, 0, "Select what to install", width, curses.A_BOLD)
-            put(screen, 1, hint, width, curses.A_DIM)
-            for line, i in enumerate(range(top, min(len(items), top + rows)), start=3):
-                key, description = items[i]
+            put(screen, 0, "Select stacks", width, curses.A_BOLD)
+            put(screen, 1, "↑/↓ move   space toggle   a all/none   enter install   q quit", width, curses.A_DIM)
+            visible = items[top:top + rows]
+            for i, (_, description, _) in enumerate(visible, start=top):
                 mark = "[x]" if i in chosen else "[ ]"
-                text = f"{'>' if i == cursor else ' '} {mark} {key}  {description}"
-                put(screen, line, text, width, curses.A_REVERSE if i == cursor else 0)
+                text = f"{'>' if i == cursor else ' '} {mark} {description}"
+                put(screen, 3 + i - top, text, width, curses.A_REVERSE if i == cursor else 0)
+            footer = 4 + len(visible)
+            put(screen, footer, "Always included", width, curses.A_BOLD)
+            put(screen, footer + 1, required, width, curses.A_NORMAL)
+            note = "TypeScript is included with your stacks." if chosen else "Enter installs only the shared tools."
+            put(screen, footer + 2, note, width, curses.A_DIM)
             screen.refresh()
             cursor, chosen, outcome = picker_step(read_key(screen), cursor, chosen, len(items))
             if outcome == "quit":
@@ -327,15 +317,17 @@ def factory_files():
     return out
 
 
-def skill_files(names, group=STACK):
+def skill_files(group):
     """(installed folder, relative path, bytes) for each file of each skill in a group."""
     out = []
-    for name in names:
+    for name in library(group):
         skill, folder = SKILLS / group / name, native(name, group)
         for path in files_under(skill):
             data = path.read_bytes()
             if path.name == "SKILL.md" and path.parent == skill:
-                text, count = re.subn(r"^name: .+$", f"name: {folder}", data.decode(), count=1, flags=re.M)
+                text = data.decode()
+                frontmatter(text, str(path.relative_to(SOURCE)))
+                text, count = re.subn(r"^name: .+$", f"name: {folder}", text, count=1, flags=re.M)
                 if not count:
                     raise InstallError(f"{path}: no `name:` line")
                 data = text.encode()
@@ -387,33 +379,18 @@ def plan_factory(files, root, hosts, user):
                 codex_agent(fields, body).encode(), False)
 
 
-def quality(skills, factory):
-    """The quality skills that come with this selection: all of them with a stack or TypeScript skill or the factory."""
-    if factory or any(group in CODE for group, _ in skills):
-        return [name for name, _ in library(QUALITY)]
-    return []
-
-
-def group_indexes(skills, factory):
-    """Groups whose index.md ships: those the selection installs skills from, quality included, that have one."""
-    groups = {group for group, _ in skills} | ({QUALITY} if quality(skills, factory) else set())
-    return [group for group in sorted(groups) if (SKILLS / group / "index.md").is_file()]
-
-
-def plan(root, hosts, skills, factory, user):
+def plan(root, hosts, groups, user):
     """Every file to write: {absolute path: (bytes, executable)}."""
     files = {}
-    if factory:
-        plan_factory(files, root, hosts, user)
-    if not skills and not factory:
-        return files
+    plan_factory(files, root, hosts, user)
     home = root / skills_home(root, user)
     files[home / "catalog.md"] = ((SKILLS / "catalog.md").read_bytes(), False)
-    chosen = [entry for group, name in skills for entry in skill_files([name], group)]
-    for folder, rel, data in chosen + skill_files(quality(skills, factory), QUALITY):
-        files[home / folder / rel] = (data, False)
-    for group in group_indexes(skills, factory):
-        files[home / group / "index.md"] = ((SKILLS / group / "index.md").read_bytes(), False)
+    for group in groups:
+        for folder, rel, data in skill_files(group):
+            files[home / folder / rel] = (data, False)
+        index = SKILLS / group / "index.md"
+        if index.is_file():
+            files[home / group / "index.md"] = (index.read_bytes(), False)
     return files
 
 
@@ -454,18 +431,17 @@ def installed_skills(root, files, user):
 
 
 def example_ids(skills):
-    """[(group, name)] to show the id-to-folder mapping with, taken from the installed skills: one from the
-    first group in checklist order that has any (its `models` when it has one), and a quality skill after it
-    (`review` when installed) when quality skills are installed too."""
+    """Use a real installed skill and a quality skill to illustrate the folder names."""
     def pick(group, preferred):
         names = sorted(key[len(group) + 1:] for key in skills if key.startswith(f"{group}-"))
         return (group, preferred if preferred in names else names[0]) if names else None
-    first = next(filter(None, (pick(group, "models") for group in GROUPS)), None)
-    quality_example = pick(QUALITY, "review")
+    groups = (*STACKS, "typescript", "planning", "knowledge")
+    first = next(filter(None, (pick(group, "models") for group in groups)), None)
+    quality_example = pick("quality", "review")
     return [example for example in (first, quality_example) if example]
 
 
-def skills_block(skills, where, factory):
+def skills_block(skills, where):
     when = lambda text: re.sub(r"^use when\s+", "", text, flags=re.I).replace("|", "/")  # noqa: E731
     rows = [f"| `{name}` | {when(description)} |" for name, description in skills.items()]
     ids = [(f"{group}/{name}", native(name, group)) for group, name in example_ids(skills)]
@@ -481,18 +457,13 @@ def skills_block(skills, where, factory):
         f"`{where}/catalog.md` indexes them and {mapping}; a skill that names another one by "
         f"its bare name means the same group.", "",
     ]
-    # Code skills and the factory bring quality skills with them, even on a single-skill install.
-    if factory or any(name.startswith(f"{QUALITY}-") for name in skills):
-        catalog = (SKILLS / "catalog.md").read_text()
-        rule = re.search(r"^## Code line length\n\n(.+?)(?=\n## |\Z)", catalog, re.M | re.S)
-        if not rule:
-            raise InstallError("skills/catalog.md is missing the Code line length section")
-        lines += [rule.group(1).strip(), ""]
-    if rows:
-        lines += ["| Skill | Use when |", "|---|---|", *rows]
-    if factory:
-        lines += ["", f"The software factory runs as `/factory` in Claude Code and `$factory` in Codex; its "
-                      f"workflow is `{where}/factory/AGENT.md`."]
+    catalog = (SKILLS / "catalog.md").read_text()
+    rule = re.search(r"^## Code line length\n\n(.+?)(?=\n## |\Z)", catalog, re.M | re.S)
+    if not rule:
+        raise InstallError("skills/catalog.md is missing the Code line length section")
+    lines += [rule.group(1).strip(), "", "| Skill | Use when |", "|---|---|", *rows]
+    lines += ["", f"The software factory runs as `/factory` in Claude Code and `$factory` in Codex. "
+                  f"Its workflow is `{where}/factory/AGENT.md`."]
     return "\n".join(lines + ["", "Installed by the skills repository's `./install`; edit outside this block.",
                                BLOCK_END])
 
@@ -508,11 +479,7 @@ def merge_block(text, block, start=BLOCK_START, end=BLOCK_END):
 def plan_instructions(files, root, hosts, user):
     """Add each instruction file, merged, to files. Returns their paths."""
     skills = {k: v for k, v in installed_skills(root, files, user).items() if k != "factory"}
-    agent = root / skills_home(root, user) / "factory" / "AGENT.md"
-    factory = agent in files or agent.exists()
-    if not skills and not factory:
-        return set()
-    block = skills_block(skills, skills_ref(root, user), factory)
+    block = skills_block(skills, skills_ref(root, user))
     paths = instruction_files(root, hosts, user)
     for path in paths:
         current = path.read_text() if path.exists() else ""
@@ -612,9 +579,9 @@ def write(files):
 
 def parse_args(argv):
     parser = argparse.ArgumentParser(prog="install", description=__doc__.split("\n\n")[0])
-    parser.add_argument("names", nargs="*",
-                        help="skills (tooling or laravel-go-models), factory, or all; omit to pick in a menu")
-    parser.add_argument("--list", action="store_true", help="list the skills and workflows and exit")
+    parser.add_argument("names", nargs="*", metavar="stack",
+                        help=f"{', '.join(STACKS)}, basic (shared tools only), or all. Omit for the menu.")
+    parser.add_argument("--list", action="store_true", help="list stacks and shared tools and exit")
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--project", type=Path, help="install into this project instead of your home directory")
     target.add_argument("--user", action="store_true", help="install into your home directory (the default)")
@@ -627,17 +594,16 @@ def interactive():
     return sys.stdin.isatty() and sys.stdout.isatty()
 
 
-def summary(root, skills, factory, hosts, written, total):
+def summary(root, groups, hosts, written, total):
+    stacks = ", ".join(STACKS[group] for group in groups if group in STACKS)
     lines = [f"{written} of {total} files written under {root} ({total - written} already current).",
-             f"Skills: {', '.join(native(name, group) for group, name in skills) or 'none'}."]
-    if review := quality(skills, factory):
-        lines.append(f"Quality skills: {', '.join(native(name, QUALITY) for name in review)}.")
-    if factory:
-        lines.append("Factory installed. In each project, run once:")
-        if "claude" in hosts:
-            lines.append("  Claude Code:  /factory setup     then  /factory <description>")
-        if "codex" in hosts:
-            lines.append("  Codex:        $factory setup     then  $factory <description>   (Codex invokes skills with $, not /)")
+             f"Stacks: {stacks} and TypeScript." if stacks else "Shared tools only.",
+             f"Included: {shared_tools()}.",
+             "Before using Factory, run setup once per project."]
+    if "claude" in hosts:
+        lines.append("  Claude Code    /factory setup")
+    if "codex" in hosts:
+        lines.append("  Codex          $factory setup")
     return "\n".join(lines)
 
 
@@ -652,24 +618,21 @@ def main(argv):
     names = args.names
     if not names:
         if not interactive():
-            raise InstallError("name what to install (see --list), or run in a terminal to pick from a menu")
-        names = pick(choices(), installed(root, not args.project))
+            raise InstallError("name a stack, basic or all (see --list), or run in a terminal to pick from a menu")
+        names = pick(choices(installed(root, not args.project)))
         if names is None:
             print("Cancelled; nothing installed.")
             return
-        if not names:
-            print("Nothing selected; nothing installed.")
-            return
     hosts = ("claude", "codex") if args.host == "both" else (args.host,)
-    skills, factory = resolve(names)
-    files = plan(root, hosts, skills, factory, user=not args.project)
+    groups = resolve(names)
+    files = plan(root, hosts, groups, user=not args.project)
     merged = plan_instructions(files, root, hosts, user=not args.project)
     merged |= plan_format_ignore(files, root, user=not args.project)
     clashes = conflicts(files, merged)
     if clashes and not args.force:
         raise InstallError("these files exist and differ; rerun with --force to overwrite them:\n  "
                            + "\n  ".join(clashes))
-    print(summary(root, skills, factory, hosts, write(files), len(files)))
+    print(summary(root, groups, hosts, write(files), len(files)))
     for note in notes(root, files, user=not args.project):
         print(f"\nNote: {note}")
 

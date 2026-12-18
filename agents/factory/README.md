@@ -48,13 +48,13 @@ Builders commit completed, independently reviewable implementation steps as they
 
 ## Learning between review rounds
 
-An optional learning skill (`knowledge/learning`, installed as `knowledge-learning`) retrieves and records project engineering knowledge. Without it, agents skip lessons and the teacher stage is skipped. Spec-writer, builder and reviewers search the grouped index and read relevant lessons before their work, recording IDs and paths or `None applicable`. A login lesson can therefore inform registration through tags and applicability rather than a shared feature name.
+Every installation includes `knowledge/learning` as `knowledge-learning` to retrieve and record project engineering knowledge. Older installations without it skip lessons and the teacher stage. Spec-writer, builder and reviewers search the grouped index and read relevant lessons before their work, recording IDs and paths or `None applicable`. A login lesson can therefore inform registration through tags and applicability rather than a shared feature name.
 
 The [teacher](teacher.md) runs once for the completed round's batch of explicitly confirmed earlier findings. Reviewers give findings stable IDs and write their verified `fixed` or `dismissed` outcomes in `resolutions-<lens>.json`; PASS or omission alone creates no lesson. The teacher can capture a confirmed repair while another finding remains CHANGES. It updates an existing lesson when the cause recurs, or records no change when there is no reusable conclusion.
 
 Knowledge defaults to `Knowledge/`, with `index.md` grouped by populated technical area and one file per lesson. `factory/config.json` may set `knowledge.root` to a safe repository-relative location. Each lesson explains applicability, the problem/cause, solution, prevention, evidence and limits. The teacher commits knowledge only; the documenter continues to write feature behaviour under `Documentation/`. Teaching preserves the gate/review code commit, has its own validated report and consumes no build round.
 
-No collection is seeded by installation. New lessons help later rounds on that branch and reach other jobs through normal merging and base updates. The skill also works outside Factory: `./install knowledge` installs it without the workflow. A historical lesson informs a review; it never lowers the proof required for a finding or overrides current requirements.
+No collection is seeded by installation. New lessons help later rounds on that branch and reach other jobs through normal merging and base updates. You can also use the learning skill outside Factory. A historical lesson informs a review; it never lowers the proof required for a finding or overrides current requirements.
 
 ## Request sources and local job ids
 
@@ -107,19 +107,19 @@ From this repository's root:
 
 ```bash
 ./install basic                                # the factory and core skills, for your account
-./install web api                              # several bundles install their union
+./install laravel-go nest                      # both stacks, TypeScript and shared tools
 ./install basic --project ~/code/app --host claude   # into one project, Claude Code only
 ```
 
 | Installed at `<root>` (`~` by default, or the project with `--project`) | For |
 |---|---|
 | `.ai/skills/factory/` | the one copy of the factory: AGENT.md, bin/, templates/, references/ |
-| `.ai/skills/catalog.md`, `.ai/skills/<group>-<name>/` | the bundle's shared skills, one copy each |
+| `.ai/skills/catalog.md`, `.ai/skills/<group>-<name>/` | the installed skills, one copy each |
 | `.claude/skills/factory/SKILL.md`, `.claude/agents/*.md` | Claude Code: the `/factory` pointer and the ten agents |
 | `.agents/skills/factory/SKILL.md`, `.codex/agents/*.toml` | Codex: the `$factory` pointer and the ten agents |
 | A block in `AGENTS.md` and `CLAUDE.md` | where every agent finds the skills |
 
-Every bundle in `bundles.json` that lists the `factory` workflow installs it, with the skills its roles select. The installer never overwrites a file that differs without `--force`, and writes nothing when any would be.
+Every installation includes Factory, brainstorming, learning and all quality skills. Selecting any stack also installs TypeScript. The installer never overwrites a file that differs without `--force`, and writes nothing when any would be.
 
 Then, in each project, run `/factory setup` (`$factory setup` in Codex) once. It needs a git repository with a commit on its base branch and `python3` 3.10 or later. A GitHub `origin` and an authenticated `gh` are optional: with them, jobs deliver as pull requests; without them, jobs run and merge locally (`delivery` in `factory/config.json`: `auto`, `github` or `local`). It writes `factory/config.json`, `factory/checks.sh` and `factory/dashboard.html`, ignores `factory/jobs/` and `.worktrees/`, fills `checks.sh` with the project's real lint, typecheck, test and build commands, adds a Software factory section to `AGENTS.md` (project purpose, security hot spots, design system, users, what a person must always see), verifies, and commits on the current branch. With GitHub delivery, push that commit before the first run: jobs branch from `origin/<base>`. Local jobs branch from the local base branch. If a tool an index names isn't on `PATH`, add it to `tools` in `factory/config.json`, such as `"domain-driver": "node ~/Development/domain-driver/dist/index.js"`.
 
