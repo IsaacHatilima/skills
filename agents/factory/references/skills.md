@@ -11,6 +11,7 @@ Every role reads its assigned files. The factory's scripts refuse to start a sta
 Each skill group has an index beside its skills, at `<group>/index.md` under the library root that holds the catalog: the folder of the catalog the header names. An index says which projects it applies to, which roles read each of its skills and when, how its skills pair with the project's own skills and which wins, how features are scaffolded, and the setup recipes the factory needs. Follow it; this file holds no stack knowledge.
 
 - For a Laravel Rust app, read `laravel-rust/index.md`.
+- For a Laravel Go app (`go.laravel.com` in `go.mod`), read `laravel-go/index.md`.
 - For a Laravel PHP app, read `laravel-php/index.md`.
 - For a Nest app (`@nestjs/core` in `package.json`), read `nest/index.md`.
 - For any TypeScript change, also read `typescript/index.md`. It adds to the stack's index and never replaces it.

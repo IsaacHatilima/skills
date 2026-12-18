@@ -97,7 +97,12 @@ During development, run the changed pipeline: the affected request, repository, 
 For example, adding comments changes the comments pipeline and the post page:
 
 ```sh
-./vendor/bin/pest tests/Feature/Repositories/Comments tests/Feature/Actions/Comments tests/Feature/Http/Comments tests/Feature/Http/Posts/ShowPostControllerTest.php tests/Browser/Posts
+./vendor/bin/pest \
+    tests/Feature/Repositories/Comments \
+    tests/Feature/Actions/Comments \
+    tests/Feature/Http/Comments \
+    tests/Feature/Http/Posts/ShowPostControllerTest.php \
+    tests/Browser/Posts
 ```
 
 ## Sharding and the pre-PR run

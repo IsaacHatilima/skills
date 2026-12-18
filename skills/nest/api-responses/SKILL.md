@@ -107,7 +107,11 @@ import { CreateProjectSchema, ProjectSchema, type CreateProject, type Project } 
 @Controller('projects')
 export class CreateProjectController {
   @Post()
-  @ApiEnvelope(HttpStatus.CREATED, ProjectSchema, [HttpStatus.BAD_REQUEST, HttpStatus.UNAUTHORIZED, HttpStatus.CONFLICT])
+  @ApiEnvelope(HttpStatus.CREATED, ProjectSchema, [
+    HttpStatus.BAD_REQUEST,
+    HttpStatus.UNAUTHORIZED,
+    HttpStatus.CONFLICT,
+  ])
   handle(@Body({ schema: CreateProjectSchema }) body: CreateProject): Project {
     return { id: '00000000-0000-4000-8000-000000000000', name: body.name, createdAt: new Date().toISOString() };
   }
@@ -127,7 +131,10 @@ const DATABASE_ERRORS: Partial<Record<string, [HttpStatus, ErrorCode, string]>> 
 const sqlState = pgCodeOf(exception);
 const known = sqlState === undefined ? undefined : DATABASE_ERRORS[sqlState];
 if (known) return { status: known[0], body: errorEnvelope(known[1], known[2]) };
-return { status: HttpStatus.INTERNAL_SERVER_ERROR, body: errorEnvelope(ErrorCode.INTERNAL_ERROR, 'Internal server error') };
+return {
+  status: HttpStatus.INTERNAL_SERVER_ERROR,
+  body: errorEnvelope(ErrorCode.INTERNAL_ERROR, 'Internal server error'),
+};
 ```
 
 ## Verify

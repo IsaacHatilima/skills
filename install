@@ -8,15 +8,14 @@ Usage:
 
 Run in a terminal without names, it opens a checklist: arrow keys (or j/k)
 move, space selects, `a` selects or clears everything, enter installs and
-q quits. Names are skills from skills/laravel-rust/, skills/laravel-php/,
-skills/nest/, skills/typescript/, skills/planning/ and skills/knowledge/, as
-installed (`laravel-rust-models`, `nest-dtos`, `planning-brainstorming`) or by
-their bare name when only one group has it (`dtos`, `brainstorming`; `models`
-is in both Laravel groups, so it needs the prefix), plus `factory`, or `all`
-for every skill and the factory. The quality skills in skills/quality/
-(review, deslop, simplicity, thermo-nuclear-review, security-review) come
-along when you pick a Laravel Rust, Laravel PHP, Nest or TypeScript skill or
-the factory, not with planning or knowledge skills alone.
+q quits. Names are skills from skills/laravel-rust/, skills/laravel-go/,
+skills/laravel-php/, skills/nest/, skills/typescript/, skills/planning/ and
+skills/knowledge/. Use installed names such as `laravel-go-handlers` or
+`laravel-rust-models`. A bare name like `dtos` or `brainstorming` works when
+only one group has it. Pick `factory` for the workflow or `all` for every
+skill and the factory. The quality skills in skills/quality/ (review, deslop,
+simplicity, thermo-nuclear-review, security-review) come with any stack or
+TypeScript skill or the factory. Planning and knowledge alone skip them.
 
 Without --project, everything goes into your home directory, for every
 project. Every skill has one copy, in <root>/.ai/skills/, with <root> your
@@ -57,7 +56,7 @@ FACTORY = SOURCE / "agents" / "factory"
 SKILLS = SOURCE / "skills"
 STACK = "laravel-rust"
 # The stack groups.
-STACKS = (STACK, "laravel-php", "nest")
+STACKS = (STACK, "laravel-go", "laravel-php", "nest")
 # Groups whose skills write or review application code, so they bring the quality skills along.
 CODE = (*STACKS, "typescript")
 # Offered in the checklist, in this order: the stacks, TypeScript, then the skills that suit any stack.
@@ -195,7 +194,7 @@ def listing():
     always = ", ".join(native(name, QUALITY) for name, _ in library(QUALITY))
     groups = ", ".join(f"skills/{group}/" for group in GROUPS)
     return f"Skills and workflows ({groups}, agents/):\n" + "\n".join(lines) + \
-        f"\nInstalled with any Laravel Rust, Laravel PHP, Nest or TypeScript skill or the factory (skills/quality/): {always}"
+        f"\nInstalled with any Laravel Rust, Laravel Go, Laravel PHP, Nest or TypeScript skill or the factory (skills/quality/): {always}"
 
 
 def uses_boost(root):
@@ -482,6 +481,13 @@ def skills_block(skills, where, factory):
         f"`{where}/catalog.md` indexes them and {mapping}; a skill that names another one by "
         f"its bare name means the same group.", "",
     ]
+    # Code skills and the factory bring quality skills with them, even on a single-skill install.
+    if factory or any(name.startswith(f"{QUALITY}-") for name in skills):
+        catalog = (SKILLS / "catalog.md").read_text()
+        rule = re.search(r"^## Code line length\n\n(.+?)(?=\n## |\Z)", catalog, re.M | re.S)
+        if not rule:
+            raise InstallError("skills/catalog.md is missing the Code line length section")
+        lines += [rule.group(1).strip(), ""]
     if rows:
         lines += ["| Skill | Use when |", "|---|---|", *rows]
     if factory:
@@ -607,7 +613,7 @@ def write(files):
 def parse_args(argv):
     parser = argparse.ArgumentParser(prog="install", description=__doc__.split("\n\n")[0])
     parser.add_argument("names", nargs="*",
-                        help="skills (models or laravel-rust-models), factory, or all; omit to pick in a menu")
+                        help="skills (tooling or laravel-go-models), factory, or all; omit to pick in a menu")
     parser.add_argument("--list", action="store_true", help="list the skills and workflows and exit")
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--project", type=Path, help="install into this project instead of your home directory")

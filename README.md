@@ -1,6 +1,6 @@
 # Laravel agents and skills
 
-Skills that teach coding agents the conventions of [Laravel Rust](https://laravel.com/rust/docs/installation), Laravel (PHP) and NestJS apps and of TypeScript, skills for brainstorming and project learning that suit any stack, plus the factory workflow. One install sets them up for Claude Code and Codex, on macOS or Linux.
+These skills teach coding agents the conventions of [Laravel Rust](https://laravel.com/rust/docs/installation), [Laravel Go](https://laravel.com/go/docs/installation), Laravel (PHP), NestJS and TypeScript. The library also includes brainstorming, project learning, code review and the factory workflow. One installer sets them up for Claude Code and Codex on macOS or Linux.
 
 ## Quick start
 
@@ -19,6 +19,7 @@ agents/
 skills/
   catalog.md               the skill index the factory resolves skills from
   laravel-rust/<name>/     one folder per skill, with a SKILL.md
+  laravel-go/<name>/       domain-driven Laravel Go features
   laravel-php/<name>/      the Laravel (PHP) skills, the same way
   nest/<name>/             the NestJS skills
   typescript/<name>/       TypeScript rules for any stack
@@ -39,7 +40,13 @@ Add future workflows under `agents/<name>/`, with an `AGENT.md` entrypoint and t
 
 ## Skills
 
-Every skill lives in `skills/<group>/<name>/SKILL.md`, with lowercase, hyphenated names and YAML `name`/`description` frontmatter whose description says when to use it. The groups are `laravel-rust`, `laravel-php`, `nest`, `typescript`, `planning` and `knowledge`, which the checklist offers, and `quality`, which installs whenever a Laravel Rust, Laravel PHP, Nest or TypeScript skill or the factory does, but not with planning or knowledge skills alone. Add supporting files only when needed, and register each skill in [the catalog](skills/catalog.md) as `<group>/<name>`; it installs as `<group>-<name>`. `skills/archive/` keeps the earlier Next, JavaScript, frontend and brand skills for reference; the installer ignores it.
+Every skill lives in `skills/<group>/<name>/SKILL.md`. Use lowercase, hyphenated names and YAML `name` and `description` fields that say when to use the skill. Add supporting files only when needed. Register each skill in [the catalog](skills/catalog.md) as `<group>/<name>`. It installs as `<group>-<name>`.
+
+The checklist offers `laravel-rust`, `laravel-go`, `laravel-php`, `nest`, `typescript`, `planning` and `knowledge`. The `quality` skills come with any stack skill, TypeScript skill or the factory. Planning and knowledge alone skip them. The installer ignores earlier skills kept in `skills/archive/`.
+
+All coding skills share a [120-character line limit](skills/catalog.md#code-line-length). UI rendering, styles, email templates, PDF generation and similar layout code can run longer. The installer includes this rule in the agent instructions even when you select just one coding skill.
+
+[Laravel Go](skills/laravel-go/index.md) pairs with the starter's `.agents/skills/` and the guides bundled with `go.laravel.com`. Each domain keeps its HTTP code in `handlers/<resource>/handler.go`, permissions in `policy.go`, typed inputs and rules in `validation/`, and business operations and queries in `actions/`. Each operation has its own validation and action files.
 
 ## Installing
 
@@ -48,8 +55,9 @@ It needs `git` and `python3` 3.10 or later. Everything goes into your home direc
 ```bash
 ./install                             # a checklist of every skill and the factory
 ./install --list                      # what can be installed
-./install laravel-rust-models handlers  # name skills: installed name, or bare when only one group has it
-./install laravel-php-models          # models is in both Laravel groups, so it needs its group
+./install laravel-rust-models clippy  # a bare name works when only one group has it
+./install laravel-go-architecture laravel-go-handlers laravel-go-validation laravel-go-actions
+./install laravel-php-models          # models and handlers need their group prefix
 ./install planning-brainstorming      # skills outside the stacks
 ./install factory                     # only the factory
 ./install factory knowledge-learning  # the factory, with project lessons for its agents
