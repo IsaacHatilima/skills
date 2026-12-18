@@ -32,7 +32,9 @@ The resource's `Update` field registers both PUT and PATCH. If a form replaces t
 | `Update` | `update_post_validation.go` | `update_post_action.go` | Bound post and body |
 | `Destroy` | `delete_post_validation.go` | `delete_post_action.go` | Bound post and any deletion input |
 
-`Create` and `Edit` display forms. Fetch any choices through an action and authorize the relevant operation. For publishing, give `handlers/publishedposts/` its own `Store` and `Destroy` and keep the public URI meaningful, such as `/posts/{post}/publication`.
+Register `Create` or `Edit` only for a separately addressable form page. A dialog or sheet opened on an existing page can submit directly to `Store` or `Update`. Load any necessary choices through the hosting page's action. Enforce authorization on the write itself. The frontend imports reusable endpoints directly (see `frontend`).
+
+For publishing, give `handlers/publishedposts/` its own `Store` and `Destroy` and keep the public URI meaningful, such as `/posts/{post}/publication`.
 
 ## Keep the HTTP boundary visible
 
@@ -73,7 +75,8 @@ func Show(r *web.Request) *web.Response {
 - On a route protected by `auth.Authenticate{}`, pass `models.CurrentUser(r)` directly to actions that need the actor. On guest-accessible routes handle a nil user before calling an action that requires one. When creation also requires a membership or role, authorize before reading the form. For updates bind and authorize first, then call the reader and action.
 - `model.FromRoute[models.BlogPost](r)` expects `{blog_post}`. Pass the parameter name for a different key. On a nested route bind the parent first, then use `model.Related[models.Post](&user).FromRoute(r)` with the defined relationship. Check access as well as parentage.
 - Keep binding errors intact for the framework's 404. Pass input, authorization and unexpected failures to `web.Fail(err)`. Map a known business conflict to the intended response, such as `web.Invalid("title", message)`, without exposing an internal error string.
-- Return `inertia.Render` for web pages and a redirect after successful form writes. Use `web.JSON` for an API and set the status the endpoint promises. Keep request parsing, queries, loops assembling output and transaction handling out of this file.
+- Choose the success redirect by the intended destination. The example opens the new post with `web.RedirectRoute("posts.show", &post)`. To keep users on whichever page opened a dialog or sheet, discard the unused result with `_, err = actions.CreatePost(r, models.CurrentUser(r), input.Title)`, keep the error check and return `web.Back()` on success.
+- Return `inertia.Render` for web pages. Use `web.JSON` for an API and set the status the endpoint promises. Keep request parsing, queries, loops assembling output and transaction handling out of this file.
 
 ## Login, registration and logout
 

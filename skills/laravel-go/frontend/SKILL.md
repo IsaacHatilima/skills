@@ -5,7 +5,7 @@ description: "Use when building Laravel Go Inertia React pages, typed props, lin
 
 # Laravel Go frontend
 
-Applies to: `resources/js/`, `resources/css/`, `resources/views/` and Inertia responses in the Go app.
+Applies to: `resources/js/`, `resources/css/`, `resources/views/`, browser routes in `routes/web.go` and Inertia responses in the Go app.
 
 Pair with the project's `inertia-frontend` and read the installed `inertia.md`, `pagination.md` and `head.md`. For TypeScript follow `typescript/best-practices` when installed. Check the client versions and the page resolver in the app before deciding how to import or render a page.
 
@@ -29,16 +29,32 @@ export default function Show({ post }: Props) {
 - Use `inertia.Middleware.Share` in `bootstrap/app.go` for genuinely global values. Keep resource data and permissions on the page. Check permission flags on the server again when the action is submitted.
 - In the starter with `serverHead: true`, check the server head configuration for titles and metadata. Handle deferred props' initial absence. Keep the initial SSR and client renders consistent.
 
-## Forms and navigation
+## Shared routes
 
-For a create form, supply the URL from a registered Go route or the app's existing route helper. The example receives the store URL in `action`. Its field name matches `CreatePost.Title`'s JSON tag.
+Start with `routes/web.go`. Check the route name, method and path, including any group prefix, with `go run . route:list --json`. The starter does not automatically expose Go route names to JavaScript.
+
+Use the project's generated routes or existing client helper when available. Otherwise keep reusable endpoints together by resource in `resources/js/routes/`. Import them directly wherever needed. Keep ordinary route URLs out of Inertia page props, shared props and component props.
+
+For example, when `routes/web.go` registers `posts.store` as `POST /posts`, mirror that endpoint once in `resources/js/routes/posts.ts` and update it alongside any change to the Go route.
+
+```ts
+export const store = { method: 'post', url: '/posts' } as const;
+```
+
+Inertia's `Form` accepts this method and URL together. Other consumers can import the same export. For parameterized routes, export a function that takes the actual route key and encodes each path segment. Keep server-issued links such as signed downloads and pagination links intact.
+
+## Forms on pages, in dialogs and in sheets
+
+The form owns its submission. The parent owns where it opens and what happens after success. In `resources/js/pages/Posts/components/post-form.tsx`, the input name matches `CreatePost.Title`'s JSON tag.
 
 ```tsx
 import { Form } from '@inertiajs/react';
 
-export function PostForm({ action }: { action: string }) {
+import { store } from '@/routes/posts';
+
+export function PostForm({ onCreated }: { onCreated?: () => void }) {
     return (
-        <Form action={action} method="post">
+        <Form action={store} onSuccess={onCreated} resetOnSuccess>
             {({ errors, processing }) => (
                 <>
                     <label htmlFor="title">Title</label>
@@ -51,6 +67,9 @@ export function PostForm({ action }: { action: string }) {
     );
 }
 ```
+
+- **Dialog or sheet.** Open it from the current page and render `<PostForm onCreated={() => setOpen(false)} />` inside it. The existing page supplies any required choices. Opening it locally needs no `GET /posts/create`, `Create` handler or `Create.tsx`. Keep the overlay open with its values and field errors on failure. Close it in `onSuccess`, since `onFinish` also runs on errors. For an in-place create, have `Store` redirect back to the originating page so its data refreshes.
+- **Dedicated page.** When the form needs its own URL, register `Create` and render `<PostForm />` in `Posts/Create.tsx`. It submits to the same `Store` endpoint. Apply the same distinction to `Edit` and `Update`.
 
 Use Inertia `Link` for internal navigation and `useForm` when the interaction requires programmatic control. Avoid submitting privileged hidden fields. On PATCH omit untouched fields and send null only for intentional clears. Let the server redirect back with field errors. After a successful write redirect to an existing page. For one-time messages call `inertia.Flash(r, "toast", message)` before redirecting, then narrow the value from `usePage().flash`. The starter's shared `status` comes from session flash separately.
 

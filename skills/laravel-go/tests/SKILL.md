@@ -88,6 +88,8 @@ func TestOnlyTheOwnerCanReadAPost(t *testing.T) {
 
 Use the application's actual encoding. Send `url.Values` for a browser form and `PostJSON` for JSON. If the project rejects unknown keys, expect rejection on the forged owner field and verify a valid create separately. For Inertia check the component name, props and excluded fields. A TypeScript build cannot verify the server payload.
 
+For a dialog or sheet that should return to its host page, use `From` with that page's URL and `AssertRedirectBack` on success instead of asserting a redirect to the new record. If two pages host the form, exercise both origins against the same write route. Check the refreshed props on success and the field errors with no write on failure.
+
 ## Direct tests and fakes
 
 - Lead with HTTP tests for a feature. Add a direct action test for a branch also reached by a job, command or second handler. Exercise persistence through the real test database.

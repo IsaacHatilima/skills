@@ -34,6 +34,7 @@ models/post.go
 database/factories/post.go
 database/migrations/<timestamp>_create_posts_table.go
 database/migrations/migrations.go
+resources/js/routes/posts.ts             shared endpoints when no route helper exists
 resources/js/pages/Posts/
   components/
     post-form.tsx
@@ -43,8 +44,8 @@ resources/js/pages/Posts/
     post.ts
   Index.tsx
   Show.tsx
-  Create.tsx
-  Edit.tsx
+  Create.tsx                              only for a dedicated create page
+  Edit.tsx                                only for a dedicated edit page
 tests/
   feature/
     posts_test.go                         package feature_test
@@ -57,6 +58,7 @@ Read the module path from `go.mod`. For `module app` the handler imports `app/ha
 | Concern | Owner |
 |---|---|
 | Route names, groups, middleware | `routes/web.go` or `routes/api.go`, global wiring in `bootstrap/app.go` |
+| Reusable browser endpoints | The app's route helper or `resources/js/routes/posts.ts`, imported directly by consumers |
 | Binding, permission check, calling the input reader and action, choosing a response | `handler.go` |
 | Decisions about a user's access to the loaded record | `policy.go`, same package as the handler |
 | Request and query types, decoding, defaults, transforms and rules | `validation/<operation>_validation.go` |
