@@ -4,6 +4,21 @@ These skills teach coding agents the conventions of [Laravel Rust](https://larav
 
 ## Quick start
 
+From the project directory, open the skill picker with Node.js and `npx`. This runs the installer from GitHub without requiring a local checkout. You still need Git and Python 3.10 or later.
+
+```bash
+npx github:IsaacHatilima/skills --project .
+```
+
+Omit `--project .` to install for your account. To list the choices or skip the picker, pass the same arguments as [`./install`](#installing).
+
+```bash
+npx github:IsaacHatilima/skills --list
+npx github:IsaacHatilima/skills --project . laravel-go-models laravel-go-migrations
+```
+
+If you prefer a local checkout, you can run the Python installer directly without Node.js.
+
 ```bash
 git clone https://github.com/IsaacHatilima/skills.git ~/skills
 ~/skills/install                      # pick skills from a checklist, for your account
@@ -68,12 +83,6 @@ It needs `git` and `python3` 3.10 or later. Everything goes into your home direc
 
 In the checklist, ↑/↓ (or j/k) move, **space** selects, **a** selects or clears everything, **enter** installs and **q** or **esc** quits. Skills already installed in the target start selected. Deselecting one doesn't remove it. Without a terminal (in a script or CI), name what to install.
 
-The installer copies files, so the clone isn't needed afterwards. To install without keeping one:
-
-```bash
-tmp=$(mktemp -d) && git clone --depth 1 https://github.com/IsaacHatilima/skills.git "$tmp" && "$tmp/install" all; rm -rf "$tmp"
-```
-
 Every skill has one copy, in `.ai/skills/` (`~/.ai/skills/` for your account). Claude Code and Codex find it through a managed block that the installer writes into the project's `AGENTS.md` and `CLAUDE.md` (or `~/.codex/AGENTS.md` and `~/.claude/CLAUDE.md`): where the skills are, and each installed skill with its "use when". Everything outside the block is left as it is, and a `CLAUDE.md` that imports `@AGENTS.md` gets no second copy of it. The block's heading is `## Installed skills`, so it doesn't repeat a project's own `## Skills` section.
 
 In a project whose formatter reads `.prettierignore` (it has one, or `package.json` names Prettier, oxfmt or vite-plus), the installer also lists the files it installs in a managed block there, so a fresh install passes the project's format check. They stay the installer's copies: formatted to the project's style, the next install would see them as changed.
@@ -82,7 +91,7 @@ In a project whose formatter reads `.prettierignore` (it has one, or `package.js
 - **Catalog.** `skills/catalog.md` goes to `.ai/skills/catalog.md`. The factory resolves skills through it.
 - **Factory.** Selecting `factory` puts it in `.ai/skills/factory/`. Claude Code and Codex register commands only from their own folders, so `.claude/skills/factory/SKILL.md` (`/factory`) and `.agents/skills/factory/SKILL.md` (`$factory`) are short pointers to it. Its roles become `.claude/agents/<name>.md` (with `tools`, `model` and `effort` from `claude-tools`, `claude-model` and `claude-effort`) and `.codex/agents/<name>.toml` (with `model` and `model_reasoning_effort` from `codex-model` and `codex-reasoning-effort`, and the Markdown body as `developer_instructions`). Then run `/factory setup` once in each project.
 
-Existing files that differ are left alone unless you pass `--force`. Pull this repository and rerun the installer to update.
+To update, rerun the same `npx` command or pull your local checkout and rerun `./install`. If installed files differ, review the listed paths before adding `--force` to overwrite them.
 
 ### After installing
 

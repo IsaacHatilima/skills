@@ -1,0 +1,15 @@
+{
+  "name": "isaachatilima-skills",
+  "version": "0.0.0",
+  "private": true,
+  "bin": {
+    "isaachatilima-skills": "install"
+  },
+  "files": [
+    "install",
+    "agents/factory",
+    "skills",
+    "!skills/archive",
+    "!**/__pycache__"
+  ]
+}
