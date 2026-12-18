@@ -32,12 +32,12 @@ Follow the relationship's stored key. With `posts.user_id` referencing `users.id
 
 For an operation whose callers only have a trusted key and need no other user data, accept the model's actual key type. Avoid a database read solely to construct an argument.
 
-In `get_post_action.go` the handler has already bound the post and checked access. Return just what the page needs. A pure projection needs neither a context nor a second read. Match `PostDetails.ID` to `Post.ID`, which is numeric in this example and independent of the user's key.
+In `get_post_action.go` the handler has already bound the post and checked access. Return just what the page needs. A pure projection needs neither a context nor a second read. Match `PostDetails.ID` to `Post.ID`. This example imports `uuid` and the app's `models` package.
 
 ```go
 type PostDetails struct {
-	ID    int64  `json:"id"`
-	Title string `json:"title"`
+	ID    uuid.UUID `json:"id"`
+	Title string    `json:"title"`
 }
 
 func GetPost(post models.Post) PostDetails {

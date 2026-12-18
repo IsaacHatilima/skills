@@ -17,7 +17,7 @@ For the projected post in `actions` the page only receives an ID and title.
 
 ```tsx
 interface Props {
-    post: { id: number; title: string };
+    post: { id: string; title: string };
 }
 
 export default function Show({ post }: Props) {

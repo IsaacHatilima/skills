@@ -9,17 +9,23 @@ Applies to: `database/migrations/`, `database/schema/` and migration wiring in `
 
 Pair with `database-and-models`. Read the installed `migrations.md` and `schema.md` for the selected database driver. Check existing migration names, the schema dump if present, and the model's key types before adding a file.
 
+## Primary and foreign keys
+
+**Use a UUID primary key by default for new tables.** Replace a generated `table.ID()` with `table.UUID("id").Primary()` unless the project explicitly specifies another key type or an installed package requires an integer ID. Verify the requirement in the package's schema or API and limit the exception to the affected tables.
+
+Match each foreign key to the column it references. Use `table.ForeignUUID("user_id").Constrained()` for a UUID `users.id`. If the existing users table uses `table.ID()`, use `table.ForeignID("user_id").Constrained()` and keep `posts.id` a UUID. Leave existing primary keys in place unless a key migration is explicitly planned.
+
 ## Generate and register
 
 Run `laravel make:migration create_posts_table` from the module root, or `go run . make:migration create_posts_table` using the app. Check both the new timestamped Go file and the `migrations.All` entry in `database/migrations/migrations.go`. A manually added function also needs an entry with its unique timestamped name and `Run` function. Check that `bootstrap.Options` registers `migrations.All`.
 
-In the generated file use `package migrations` with `context` and `go.laravel.com/schema`. For posts that must have an existing user and whose deletion is handled separately, keep a foreign key without a cascade.
+In the generated file use `package migrations` with `context` and `go.laravel.com/schema`. Here `users.id` is a UUID, every post needs an owner and deletion is handled separately.
 
 ```go
 func createPostsTable(ctx context.Context) error {
 	return schema.Create(ctx, "posts", func(table *schema.Blueprint) {
-		table.ID()
-		table.ForeignID("user_id").Constrained()
+		table.UUID("id").Primary()
+		table.ForeignUUID("user_id").Constrained()
 		table.String("title")
 		table.Timestamps()
 
@@ -28,7 +34,7 @@ func createPostsTable(ctx context.Context) error {
 }
 ```
 
-Match the owner key type and choose a deletion rule from the actual lifecycle. The index above supports a user's newest posts with an ID tie-breaker. Check the real query before adding more. Enforce uniqueness at the correct scope in the database even when validation checks it too. For framework-managed tables prefer the installed helper, such as `queue.CreateTables` or `workflow.CreateTables`, and check whether it is already registered.
+Choose a deletion rule from the actual lifecycle. The index above supports a user's newest posts with an ID tie-breaker. Check the real query before adding more. Enforce uniqueness at the correct scope in the database even when validation checks it too. For framework-managed tables prefer the installed helper, such as `queue.CreateTables` or `workflow.CreateTables`, and check whether it is already registered.
 
 ## Change data safely
 

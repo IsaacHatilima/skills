@@ -9,16 +9,20 @@ Applies to: `models/*.go`, `database/factories/*.go` and relationship loading in
 
 Pair with `database-and-models`. Read `models.md`, `model-relationships.md` and `factories.md` in the installed module. Keep columns, relationships and model-specific value types together. The feature's abilities live in `handlers/<resource>/policy.go` and its queries in `actions/`.
 
+## Primary keys
+
+**Use `uuid.UUID` as the default primary key type for new models.** Choose another type only when the project explicitly specifies one or an installed package requires an integer ID for that model. For existing tables, match the stored key type. With `table.UUID("id").Primary()` in the migration, leave `ID` at its zero value so `model.Create` generates a UUIDv7.
+
 ## Map the schema once
 
-In `models/post.go`, import `time` and `go.laravel.com/model`. This example assumes numeric keys, an owning user and timestamps.
+In `models/post.go`, import `time`, the standard library's `uuid` and `go.laravel.com/model`. Here both `posts.id` and `users.id` are UUIDs.
 
 ```go
 type Post struct {
 	model.Model
 
-	ID        int64     `json:"id"`
-	UserID    int64     `json:"user_id"`
+	ID        uuid.UUID `json:"id"`
+	UserID    uuid.UUID `json:"user_id"`
 	Title     string    `json:"title"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
@@ -27,7 +31,7 @@ type Post struct {
 }
 ```
 
-- Match `Post.UserID` to `User.ID` and the corresponding database columns. For a `uuid.UUID` user key both fields use `uuid.UUID`. For a string ULID both use `string`, with `db:",ulid"` on the generated primary key only. For a slug stored as the primary key, assign the string to `User.ID` when creating the user. Check `AuthIdentifier()` and factories when changing user key types.
+- Match `Post.UserID` to `User.ID`. If the existing `User.ID` is `int64`, use `int64` for `Post.UserID` and keep `Post.ID` as `uuid.UUID`. For a string ULID both user key fields use `string`, with `db:",ulid"` on the generated primary key only. For a slug stored as the primary key, assign the string to `User.ID` when creating the user. Check `AuthIdentifier()` and factories when changing user key types.
 - A route like `/users/{user:slug}` looks up a user by slug. If `posts.user_id` references `users.id`, still use `user.ID` for ownership. If the schema explicitly references `users.slug`, use the matching field for writes, filters and policy checks, and declare the relationship keys, for example `model:"belongs_to,foreign_key=user_slug,owner_key=slug"`.
 - Use pointers for nullable columns and `db:",default"` when inserts can rely on database defaults. Test a valid zero value separately from an omitted default. Use `numeric.Decimal` for exact decimal columns.
 - Keep `json:"-"` on passwords, remember tokens, hashes and other secrets. Use a projection when different audiences should see different fields. Check loaded relationships for fields the parent cannot disclose.
