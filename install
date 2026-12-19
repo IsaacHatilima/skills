@@ -9,6 +9,8 @@ Usage:
   ./install --list
 
 Every install includes brainstorming, learning, Factory and all quality skills.
+Selected stacks include TypeScript. They include frontend skills for account
+installs and for projects with frontend dependencies in package.json.
 Use up/down or j/k to move. Right shows the highlighted stack's skills and
 left hides them. Use Page Up and Page Down for long lists. Space toggles a
 stack and a toggles all stacks. Enter installs even with no stacks selected.
@@ -68,6 +70,11 @@ STACKS = {
     "nest": "NestJS",
 }
 REQUIRED = ("planning", "knowledge", "quality")
+FRONTEND_PACKAGES = {
+    "react", "react-dom", "preact", "vue", "svelte", "solid-js", "@angular/core", "alpinejs", "htmx.org",
+    "next", "nuxt", "astro", "@remix-run/react", "vite", "laravel-vite-plugin", "tailwindcss", "bootstrap",
+}
+FRONTEND_PREFIXES = ("@inertiajs/", "@vitejs/plugin-", "@sveltejs/", "@tailwindcss/")
 ROLE_FIELDS = ("name", "description", "claude-model", "claude-tools", "claude-effort",
                "codex-model", "codex-reasoning-effort")
 FACTORY_FILES = ("AGENT.md", "LICENSE", "references/skills.md")
@@ -166,7 +173,32 @@ def choices(present=()):
     return rows
 
 
-def resolve(names):
+def package_text(root):
+    """Read the target manifest for dependency detection and formatter configuration."""
+    try:
+        return (root / "package.json").read_text(encoding="utf-8-sig")
+    except (OSError, UnicodeError):
+        return ""
+
+
+def uses_frontend(root):
+    """Look for declared UI or build dependencies in the target project, without running any tooling."""
+    try:
+        package = json.loads(package_text(root))
+    except ValueError:
+        return False
+    if not isinstance(package, dict):
+        return False
+    for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
+        deps = package.get(section)
+        if not isinstance(deps, dict):
+            continue
+        if any(name in FRONTEND_PACKAGES or name.startswith(FRONTEND_PREFIXES) for name in deps):
+            return True
+    return False
+
+
+def resolve(names, *, frontend):
     """Expand the selected stacks once for both the menu and the command line."""
     selected = set(names)
     unknown = selected.difference(STACKS, {"basic", "all"})
@@ -178,6 +210,8 @@ def resolve(names):
     groups = [group for group in STACKS if group in selected or "all" in selected]
     if groups:
         groups.append("typescript")
+        if frontend:
+            groups.append("frontend")
     return [*groups, *REQUIRED]
 
 
@@ -186,11 +220,22 @@ def shared_tools():
     return f"Brainstorming, learning, Factory and {count} quality {'skill' if count == 1 else 'skills'}"
 
 
-def listing():
+def stack_extras(frontend):
+    return "TypeScript and frontend skills" if frontend else "TypeScript"
+
+
+def listing(frontend, user):
     lines = ["Stacks"]
     lines += [f"  {group:<15} {description}" for group, description, _ in choices()]
     lines += ["  all             Every stack", "  basic           Shared tools only", "",
-              "TypeScript comes with any selected stack.", "", "Included with every install", f"  {shared_tools()}"]
+              f"Every stack includes {stack_extras(frontend)}."]
+    if user:
+        lines.append("With --project, the installer checks package.json for frontend dependencies.")
+    elif frontend:
+        lines.append("Frontend dependencies detected in package.json.")
+    else:
+        lines.append("No frontend dependencies detected in package.json. Skipping frontend skills.")
+    lines += ["", "Included with every install", f"  {shared_tools()}"]
     return "\n".join(lines)
 
 
@@ -252,7 +297,7 @@ def skill_page(names, width, rows, page):
     return lines, page, pages
 
 
-def pick(items, hosts):
+def pick(items, hosts, *, frontend):
     """Show a checklist of items in the terminal. Returns the chosen keys, or None if cancelled."""
     import curses
     import os
@@ -298,7 +343,7 @@ def pick(items, hosts):
             footer = line + 1 if rows > len(items) else line
             put(screen, footer, f"Always included for {targets}", width, curses.A_BOLD)
             put(screen, footer + 1, required, width, curses.A_NORMAL)
-            note = "TypeScript is included with your stacks." if chosen else "Enter installs only the shared tools."
+            note = f"Stacks include {stack_extras(frontend)}." if chosen else "Enter installs only the shared tools."
             put(screen, footer + 2, note, width, curses.A_DIM)
             screen.refresh()
             key = read_key(screen)
@@ -517,7 +562,7 @@ def example_ids(skills):
     def pick(group, preferred):
         names = sorted(key[len(group) + 1:] for key in skills if key.startswith(f"{group}-"))
         return (group, preferred if preferred in names else names[0]) if names else None
-    groups = (*STACKS, "typescript", "planning", "knowledge")
+    groups = (*STACKS, "typescript", "frontend", "planning", "knowledge")
     first = next(filter(None, (pick(group, "models") for group in groups)), None)
     quality_example = pick("quality", "review")
     return [example for example in (first, quality_example) if example]
@@ -558,9 +603,13 @@ def merge_block(text, block, start=BLOCK_START, end=BLOCK_END):
     return (text.rstrip("\n") + "\n\n" if text.strip() else "") + block + "\n"
 
 
-def plan_instructions(files, root, hosts, user):
+def plan_instructions(files, root, hosts, user, frontend):
     """Add each instruction file, merged, to files. Returns their paths."""
     skills = {k: v for k, v in installed_skills(root, files, user).items() if k != "factory"}
+    # A previous install may have left frontend files. Stop advertising them without deleting local copies.
+    if not frontend:
+        for name in library("frontend"):
+            skills.pop(native(name, "frontend"), None)
     block = skills_block(skills, skills_ref(root, user), hosts)
     paths = instruction_files(root, hosts, user)
     for path in paths:
@@ -577,8 +626,8 @@ def plan_instructions(files, root, hosts, user):
 def uses_prettier_ignore(root):
     if (root / ".prettierignore").exists():
         return True
-    package = root / "package.json"
-    return package.is_file() and any(tool in package.read_text() for tool in PRETTIER_IGNORE_TOOLS)
+    package = package_text(root)
+    return any(tool in package for tool in PRETTIER_IGNORE_TOOLS)
 
 
 def plan_format_ignore(files, root, user):
@@ -694,17 +743,19 @@ def interactive():
 def summary(root, groups, written, total):
     stacks = ", ".join(STACKS[group] for group in groups if group in STACKS)
     lines = [f"{written} of {total} files written under {root} ({total - written} already current).",
-             f"Stacks: {stacks} and TypeScript." if stacks else "Shared tools only.",
+             f"Stacks: {stacks} with {stack_extras('frontend' in groups)}." if stacks else "Shared tools only.",
              f"Included: {shared_tools()}."]
     return "\n".join(lines)
 
 
 def main(argv):
     args = parse_args(argv)
-    if args.list:
-        print(listing())
-        return
     root = args.project.expanduser().resolve() if args.project else Path.home()
+    user = args.project is None
+    frontend = user or uses_frontend(root)
+    if args.list:
+        print(listing(frontend, user))
+        return
     if not root.is_dir():
         raise InstallError(f"{root} isn't a directory")
     names = args.names
@@ -712,20 +763,20 @@ def main(argv):
         raise InstallError("name a stack, basic or all (see --list), or run in a terminal to pick from a menu")
     hosts = resolve_hosts(args.host)
     if not names:
-        names = pick(choices(installed(root, not args.project)), hosts)
+        names = pick(choices(installed(root, user)), hosts, frontend=frontend)
         if names is None:
             print("Cancelled; nothing installed.")
             return
-    groups = resolve(names)
-    files = plan(root, hosts, groups, user=not args.project)
-    merged = plan_instructions(files, root, hosts, user=not args.project)
-    merged |= plan_format_ignore(files, root, user=not args.project)
+    groups = resolve(names, frontend=frontend)
+    files = plan(root, hosts, groups, user=user)
+    merged = plan_instructions(files, root, hosts, user=user, frontend=frontend)
+    merged |= plan_format_ignore(files, root, user=user)
     clashes = conflicts(files, merged)
     if clashes and not args.force:
         raise InstallError("these files exist and differ; rerun with --force to overwrite them:\n  "
                            + "\n  ".join(clashes))
     print(summary(root, groups, write(files), len(files)))
-    for note in notes(root, files, hosts, user=not args.project):
+    for note in notes(root, files, hosts, user=user):
         print(f"\nNote: {note}")
 
 

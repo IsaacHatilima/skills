@@ -57,10 +57,17 @@ export function PostForm({ onCreated }: { onCreated?: () => void }) {
         <Form action={store} onSuccess={onCreated} resetOnSuccess>
             {({ errors, processing }) => (
                 <>
-                    <label htmlFor="title">Title</label>
-                    <input id="title" name="title" aria-describedby={errors.title ? 'title-error' : undefined} />
+                    <label htmlFor="title" className="block">Title</label>
+                    <input
+                        id="title"
+                        name="title"
+                        aria-invalid={!!errors.title}
+                        aria-describedby={errors.title ? 'title-error' : undefined}
+                    />
                     {errors.title && <p id="title-error">{errors.title}</p>}
-                    <button disabled={processing}>Create post</button>
+                    <button type="submit" disabled={processing}>
+                        {processing ? 'Creating post…' : 'Create post'}
+                    </button>
                 </>
             )}
         </Form>
@@ -68,8 +75,9 @@ export function PostForm({ onCreated }: { onCreated?: () => void }) {
 }
 ```
 
-- **Dialog or sheet.** Open it from the current page and render `<PostForm onCreated={() => setOpen(false)} />` inside it. The existing page supplies any required choices. Opening it locally needs no `GET /posts/create`, `Create` handler or `Create.tsx`. Keep the overlay open with its values and field errors on failure. Close it in `onSuccess`, since `onFinish` also runs on errors. For an in-place create, have `Store` redirect back to the originating page so its data refreshes.
-- **Dedicated page.** When the form needs its own URL, register `Create` and render `<PostForm />` in `Posts/Create.tsx`. It submits to the same `Store` endpoint. Apply the same distinction to `Edit` and `Update`.
+- **Dialog or sheet.** For a short form, open it from the current page and render `<PostForm onCreated={() => setOpen(false)} />` inside it. The existing page supplies any required choices. Opening it locally needs no `GET /posts/create`, `Create` handler or `Create.tsx`. Keep the overlay open with its values and field errors on failure. Close it in `onSuccess`, since `onFinish` also runs on errors. For an in-place create, have `Store` redirect back to the originating page so its data refreshes.
+- **Dedicated page.** When the form is complex or needs its own URL, register `Create` and render `<PostForm />` in `Posts/Create.tsx`. It submits to the same `Store` endpoint. Apply the same distinction to `Edit` and `Update`.
+- In either layout, focus the first invalid field after the errors render (see `frontend/form-design` when installed).
 
 Use Inertia `Link` for internal navigation and `useForm` when the interaction requires programmatic control. Avoid submitting privileged hidden fields. On PATCH omit untouched fields and send null only for intentional clears. Let the server redirect back with field errors. After a successful write redirect to an existing page. For one-time messages call `inertia.Flash(r, "toast", message)` before redirecting, then narrow the value from `usePage().flash`. The starter's shared `status` comes from session flash separately.
 

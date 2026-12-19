@@ -38,10 +38,13 @@ class NpxTest(unittest.TestCase):
             direct, packed = root / "checkout install", root / "npx install"
             direct.mkdir()
             packed.mkdir()
+            for project in (direct, packed):
+                (project / "package.json").write_text('{"devDependencies": {"@inertiajs/vite": "^1"}}')
             npx = ["npx", "--yes", (root / package["filename"]).as_uri()]
             self.assertEqual(run(packed, *npx, "--list"), run(direct, ROOT / "install", "--list"))
             run(direct, ROOT / "install", "--project", ".", "all")
             output = run(packed, *npx, "--project", ".", "all")
+            self.assertTrue((packed / ".ai/skills/frontend-table-design/SKILL.md").is_file())
             self.assertNotIn("factory setup", output.lower())
             self.assertNotIn("Before using Factory", output)
             for directory in (".claude", ".agents"):

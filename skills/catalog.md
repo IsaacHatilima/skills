@@ -8,7 +8,9 @@ When writing or reviewing code in any stack, keep new and changed lines to **120
 
 ## Resolve skill files
 
-Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with skills under `laravel-rust/<name>/SKILL.md`, `laravel-go/<name>/SKILL.md`, `laravel-php/<name>/SKILL.md`, `nest/<name>/SKILL.md`, `typescript/<name>/SKILL.md`, `planning/<name>/SKILL.md`, `knowledge/<name>/SKILL.md` and `quality/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`: `.ai/skills/laravel-rust-models/SKILL.md` or `.ai/skills/quality-review/SKILL.md` in a project, or under `~/.ai/skills/` for the user. The installer copies all skills in each selected stack and includes TypeScript with any stack. Every installation includes planning, knowledge, quality and Factory. `basic` installs only these shared tools. The project's `AGENTS.md` and `CLAUDE.md` point agents there.
+Canonical paths below are relative to the library root containing this `catalog.md`. In the skills repository that root is `skills/`, with each skill under `<group>/<name>/SKILL.md`. Installed, every skill has a single copy in a flat folder named after its id, `<group>-<name>`. Examples include `.ai/skills/laravel-rust-models/SKILL.md` and `.ai/skills/quality-review/SKILL.md` in a project, or the same folders under `~/.ai/skills/` for the user.
+
+Every installation includes planning, knowledge, quality and Factory. `basic` installs only these shared tools. Each selected stack includes all its skills plus TypeScript. Account-wide stack installs include the entire `frontend` group. Project installs include it when the project's `package.json` lists a frontend dependency such as React, Inertia or Vite. The project's `AGENTS.md` and `CLAUDE.md` list the active skills.
 
 Resolve a selected skill in this order:
 
@@ -30,11 +32,12 @@ Each group below with an index has an `index.md` beside its skills: which roles 
 | Laravel PHP | `laravel-php/index.md` |
 | Nest | `nest/index.md` |
 | TypeScript | `typescript/index.md` |
+| Frontend | `frontend/index.md` |
 | Quality | `quality/index.md` |
 
 ## Skill ids
 
-A skill id is `<group>/<name>`, its folder path under the library root: `laravel-rust/<name>`, `laravel-go/<name>`, `laravel-php/<name>`, `nest/<name>`, `typescript/<name>`, `planning/<name>`, `knowledge/<name>` or `quality/<name>`. Installed, it becomes `<group>-<name>`.
+A skill id is the folder path `<group>/<name>` under the library root. For example, `frontend/table-design` installs as `frontend-table-design`.
 
 ## Laravel Rust
 
@@ -119,6 +122,24 @@ Language rules for TypeScript in any stack. A stack skill wins where it is more 
 | Skill id | Canonical path | Use when |
 |---|---|---|
 | typescript/best-practices | `typescript/best-practices/SKILL.md` | Reading, writing, or reviewing any .ts or .tsx file: discriminated unions, branded ids, parsing external data at the boundary, removing `as` casts and `any`, exhaustive switches. |
+
+## Frontend
+
+| Skill id | Canonical path | Use when |
+|---|---|---|
+| frontend/button-design | `frontend/button-design/SKILL.md` | Designing or reviewing form and dialog buttons or buttons that trigger actions such as uploads and deletions. |
+| frontend/destructive-actions | `frontend/destructive-actions/SKILL.md` | Adding or reviewing deletion, bulk removal or other irreversible actions in a web UI. |
+| frontend/dialog-design | `frontend/dialog-design/SKILL.md` | Choosing between a dialog and a dedicated page or handling form submission inside a dialog. |
+| frontend/empty-states | `frontend/empty-states/SKILL.md` | A list, table or search can return no records or no matches. |
+| frontend/form-design | `frontend/form-design/SKILL.md` | Laying out web forms or handling values and focus after a failed submission. |
+| frontend/input-design | `frontend/input-design/SKILL.md` | Designing, building or reviewing web form fields and their validation feedback. |
+| frontend/loading-states | `frontend/loading-states/SKILL.md` | Displaying a page, list or component during initial loading or background refresh. |
+| frontend/mobile-design | `frontend/mobile-design/SKILL.md` | Building or reviewing responsive web layouts, controls and tables on narrow screens. |
+| frontend/notifications | `frontend/notifications/SKILL.md` | Communicating successful actions, validation errors or request failures in a web UI. |
+| frontend/page-layout | `frontend/page-layout/SKILL.md` | Creating or reviewing page headings, content widths, spacing and visual grouping in a web UI. |
+| frontend/search-filters | `frontend/search-filters/SKILL.md` | Adding or changing search, filters or their interaction with pagination and URL state. |
+| frontend/select-design | `frontend/select-design/SKILL.md` | Designing or reviewing select fields, searchable dropdowns and the values they submit. |
+| frontend/table-design | `frontend/table-design/SKILL.md` | Designing, building or reviewing a data table in a web UI, including its layout, row actions, toolbar or pagination. |
 
 ## Planning
 

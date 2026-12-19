@@ -14,7 +14,7 @@ The installer looks for the `codex` and `claude` commands on `PATH`. The picker 
 If it finds neither, it stops before writing any files. For an editor-only install, CI or a shared project, you can
 choose `--host codex`, `--host claude` or `--host both` yourself.
 
-Press **→** to see the skills in the highlighted stack and **←** to hide them. Select one or more stacks with **Space** and press **Enter**. Each selection installs the entire stack plus TypeScript. With no stacks checked, **Enter** installs only the shared tools. Every installation includes brainstorming, learning, Factory and all quality skills.
+Press **→** to see the skills in the highlighted stack and **←** to hide them. Select one or more stacks with **Space** and press **Enter**. Each selection installs the entire stack plus TypeScript. Project installs detect frontend dependencies in `package.json` and add the [frontend design skills](skills/frontend/index.md) automatically. With no stacks checked, **Enter** installs only the shared tools. Every installation includes brainstorming, learning, Factory and all quality skills.
 
 Omit `--project .` to install for your account. To list the choices or skip the picker, pass the same arguments as [`./install`](#installing).
 
@@ -51,6 +51,7 @@ skills/
   laravel-php/<name>/      the Laravel (PHP) skills, the same way
   nest/<name>/             the NestJS skills
   typescript/<name>/       TypeScript rules for any stack
+  frontend/<name>/         one web UI concept per skill, such as table design
   planning/brainstorming/  brainstorm and grill an idea, one question at a time
   knowledge/learning/      retrieve and record project lessons
   quality/<name>/          review skills included in every install
@@ -74,7 +75,16 @@ Add future workflows under `agents/<name>/`, with an `AGENT.md` entrypoint and t
 
 Every skill lives in `skills/<group>/<name>/SKILL.md`. Use lowercase, hyphenated names and YAML `name` and `description` fields that say when to use the skill. Add supporting files only when needed. Register each skill in [the catalog](skills/catalog.md) as `<group>/<name>`. It installs as `<group>-<name>`.
 
-Choose complete stacks in the picker or on the command line. The four stack names are `laravel-rust`, `laravel-go`, `laravel-php` and `nest`. The picker counts skills from each stack's folders, so new skills join the stack automatically. TypeScript installs once even if you select multiple stacks. Use `basic` for the shared tools alone. Individual skill names are no longer accepted as installation arguments. The installer skips `skills/archive/`.
+Choose complete stacks in the picker or on the command line. The four stack names are `laravel-rust`, `laravel-go`, `laravel-php` and `nest`. The picker counts skills from each stack's folders, so new skills join the stack automatically. TypeScript and any frontend design skills install once even if you select multiple stacks. Use `basic` for the shared tools alone. Individual skill names are no longer accepted as installation arguments. The installer skips `skills/archive/`.
+
+**Frontend detection.** Account-wide stack installs include every frontend design skill. With `--project`, the installer
+checks the target directory's `package.json` for frontend packages such as React, Vue, Svelte, Angular, Vite,
+`@inertiajs/vite` or Tailwind CSS. It checks dependency names in `dependencies`, `devDependencies`, `peerDependencies`
+and `optionalDependencies`. A missing or invalid manifest, or one with only API and general tooling dependencies,
+leaves the `frontend/` group out. Each stack's own skills stay together.
+
+Run `./install --project . --list` to preview the selection. Rerunning the installer after removing frontend dependencies
+removes the group's entries from the managed instructions and leaves existing files on disk.
 
 All coding skills share a [120-character line limit](skills/catalog.md#code-line-length). UI rendering, styles, email templates, PDF generation and similar layout code can run longer. The installer includes this rule in the agent instructions.
 
@@ -87,8 +97,9 @@ It needs `git` and `python3` 3.10 or later. Everything goes into your home direc
 ```bash
 ./install                                  # open the stack picker
 ./install --list                           # show stacks, skill counts and shared tools
+./install --project . --list               # check frontend detection for this project
 ./install basic                            # shared tools only
-./install laravel-go                       # one stack plus TypeScript and the shared tools
+./install laravel-go                       # one stack plus TypeScript, frontend and the shared tools
 ./install laravel-rust laravel-php nest    # multiple stacks
 ./install all                              # every stack
 ./install --project ~/code/app laravel-go  # install into one project

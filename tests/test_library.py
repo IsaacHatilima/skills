@@ -1,8 +1,9 @@
-"""The skill library (Laravel Rust, Laravel Go, Laravel PHP, Nest, TypeScript, planning, knowledge and quality) stays consistent, and the install checklist handles its keys."""
+"""The skill library stays consistent and the install checklist handles its keys."""
 
 import curses
 import importlib.machinery
 import importlib.util
+import json
 import re
 import tempfile
 import unittest
@@ -21,9 +22,9 @@ def load_installer():
     return module
 
 
-GROUPS = ("laravel-rust", "laravel-go", "laravel-php", "nest", "typescript", "planning", "knowledge", "quality")
 STACKS = ("laravel-rust", "laravel-go", "laravel-php", "nest")
-INDEXED = ("laravel-rust", "laravel-go", "laravel-php", "nest", "typescript", "quality")
+INDEXED = (*STACKS, "typescript", "frontend", "quality")
+GROUPS = (*INDEXED, "planning", "knowledge")
 
 
 def skill_dirs(groups=GROUPS):
@@ -94,7 +95,7 @@ class LibraryTest(unittest.TestCase):
             for name, assigned, required in rows:
                 self.assertLessEqual({r.strip() for r in assigned.split(",")}, roles, f"{group}/{name}")
                 self.assertIn(required.strip(), ("", "yes"), f"{group}/{name}")
-            if group not in ("quality", "typescript"):
+            if group in STACKS:
                 for section in ("## Project skills", "## Scaffolding", "## Factory setup"):
                     self.assertIn(f"\n{section}\n", text, f"{group}: {section}")
 
@@ -103,13 +104,40 @@ class LibraryTest(unittest.TestCase):
         required = re.findall(r"(?m)^\| `quality/([a-z-]+)` \| [^|]+ \| yes \|", text)
         self.assertEqual(sorted(required), sorted(p.name for p in skill_dirs(["quality"])))
 
-    def test_basic_and_empty_selection_install_the_same_required_groups(self):
+    def test_stack_selection_adds_frontend_once_only_when_enabled(self):
         installer = load_installer()
-        self.assertEqual(installer.resolve([]), installer.resolve(["basic"]))
-        self.assertEqual(set(installer.resolve([])), {"planning", "knowledge", "quality"})
-        self.assertCountEqual(installer.resolve(["all"]), GROUPS)
-        self.assertCountEqual(installer.resolve(["laravel-go", "nest", "nest"]),
-                              ["laravel-go", "nest", "typescript", "planning", "knowledge", "quality"])
+        for frontend in (False, True):
+            shared = ["planning", "knowledge", "quality"]
+            for selection in ([], ["basic"]):
+                self.assertCountEqual(installer.resolve(selection, frontend=frontend), shared)
+            extras = ["typescript", "frontend"] if frontend else ["typescript"]
+            self.assertCountEqual(installer.resolve(["all"], frontend=frontend), [*STACKS, *extras, *shared])
+            self.assertCountEqual(installer.resolve(["laravel-go", "nest", "nest"], frontend=frontend),
+                                  ["laravel-go", "nest", *extras, *shared])
+
+    def test_frontend_detection_reads_dependency_names_in_the_target_package(self):
+        installer = load_installer()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            package = root / "package.json"
+            for section, name in (("dependencies", "react"), ("devDependencies", "vite"),
+                                  ("devDependencies", "@inertiajs/vite"), ("dependencies", "@inertiajs/vue3"),
+                                  ("peerDependencies", "@angular/core"), ("optionalDependencies", "svelte"),
+                                  ("devDependencies", "@vitejs/plugin-react")):
+                with self.subTest(section=section, name=name):
+                    package.write_text(json.dumps({section: {name: "*"}}))
+                    self.assertTrue(installer.uses_frontend(root))
+
+    def test_frontend_detection_ignores_absent_or_malformed_manifests(self):
+        installer = load_installer()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertFalse(installer.uses_frontend(root))
+            for text in ('{"dependencies":{"react":', 'null', '[]', '{"dependencies":["react"]}',
+                         '{"dependencies":{"other":"vue"},"devDependencies":null}'):
+                with self.subTest(text=text):
+                    (root / "package.json").write_text(text)
+                    self.assertFalse(installer.uses_frontend(root))
 
 
 class PickerTest(unittest.TestCase):
@@ -117,7 +145,7 @@ class PickerTest(unittest.TestCase):
         self.installer = load_installer()
         self.step = self.installer.picker_step
 
-    def run_picker(self, keys, size=(24, 80)):
+    def run_picker(self, keys, size=(24, 80), frontend=True):
         screen = Mock()
         screen.getmaxyx.return_value = size
         screen.get_wch.side_effect = keys
@@ -129,7 +157,7 @@ class PickerTest(unittest.TestCase):
 
         screen.addnstr.side_effect = draw
         with patch("curses.wrapper", side_effect=lambda run: run(screen)), patch("curses.curs_set"):
-            selected = self.installer.pick(self.installer.choices(), ("codex",))
+            selected = self.installer.pick(self.installer.choices(), ("codex",), frontend=frontend)
         self.assertTrue(all(max(frame) < size[0] for frame in frames))
         return selected, ["\n".join(frame.values()) for frame in frames]
 
@@ -139,7 +167,11 @@ class PickerTest(unittest.TestCase):
         self.assertIn("[x] Laravel Go", frames[-1])
         self.assertIn("Always included for Codex", frames[-1])
         self.assertNotIn("Claude Code", frames[-1])
-        self.assertIn("TypeScript is included with your stacks.", frames[-1])
+        self.assertIn("Stacks include TypeScript and frontend skills.", frames[-1])
+
+    def test_picker_reports_only_typescript_for_api_projects(self):
+        _, frames = self.run_picker([" ", "\n"], frontend=False)
+        self.assertIn("Stacks include TypeScript.", frames[-1])
 
     def test_arrows_show_and_hide_the_highlighted_stack_without_toggling_it(self):
         selected, frames = self.run_picker(

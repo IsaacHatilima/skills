@@ -3,6 +3,7 @@
 The tests run a copy of the installer against a fixture library, so they don't depend on which
 skills the library ships at the moment."""
 
+import json
 import os
 import re
 import shutil
@@ -39,6 +40,8 @@ PHP = {
 NEST = {"dtos": ("Use when writing a NestJS DTO.", {})}
 SHARED = {"planning-brainstorming", "knowledge-learning", "quality-review"}
 TYPESCRIPT = {"best-practices": ("Use when writing TypeScript.", {"LICENSE": "MIT License\n"})}
+FRONTEND = {"table-design": ("Use when designing a data table.", {})}
+WITH_STACK = {"typescript-best-practices"}
 
 
 def source_fields(role):
@@ -63,8 +66,9 @@ def make_source(dest):
     archived.mkdir(parents=True)
     (archived / "SKILL.md").write_text("---\nname: actions\ndescription: Use when archived.\n---\n")
     groups = [("laravel-rust", FIXTURE), ("laravel-go", GO), ("laravel-php", PHP), ("nest", NEST),
-              ("typescript", TYPESCRIPT), ("planning", PLANNING), ("knowledge", KNOWLEDGE), ("quality", QUALITY)]
-    for group in ("laravel-rust", "laravel-go", "nest", "quality"):
+              ("typescript", TYPESCRIPT), ("frontend", FRONTEND), ("planning", PLANNING),
+              ("knowledge", KNOWLEDGE), ("quality", QUALITY)]
+    for group in ("laravel-rust", "laravel-go", "nest", "frontend", "quality"):
         (dest / "skills" / group).mkdir(parents=True)
         (dest / "skills" / group / "index.md").write_text(f"# {group} index\n")
     for group, name, (description, extra) in [(g, n, v) for g, skills in groups for n, v in skills.items()]:
@@ -112,6 +116,7 @@ class InstallTest(unittest.TestCase):
     # ---- choosing
 
     def test_basic_installs_only_shared_skills_and_factory(self):
+        (self.project / "package.json").write_text('{"dependencies": {"react": "^19"}}')
         out = self.install("basic", "--project", str(self.project)).stdout
         self.assertIn("Included: Brainstorming, learning, Factory and 1 quality skill.", out)
         self.assertNotIn("setup", out.lower())
@@ -123,6 +128,7 @@ class InstallTest(unittest.TestCase):
         self.assertTrue((self.project / ".agents/skills/factory/SKILL.md").is_file())
         self.assertTrue((self.project / ".claude/skills/factory/SKILL.md").is_file())
         self.assertFalse((self.skills / "typescript").exists())
+        self.assertFalse((self.skills / "frontend").exists())
         for name in SHARED:
             self.assertEqual(claude_frontmatter(self.skills / name / "SKILL.md")["name"], name)
         self.assertEqual((self.skills / "planning-brainstorming/LICENSE").read_text(), "MIT License\n")
@@ -135,7 +141,7 @@ class InstallTest(unittest.TestCase):
             project.mkdir()
             self.install(group, "--project", str(project))
             home = project / ".ai/skills"
-            expected = {f"{group}-{name}" for name in skills} | SHARED | {"typescript-best-practices"}
+            expected = {f"{group}-{name}" for name in skills} | SHARED | WITH_STACK
             self.assertEqual({p.parent.name for p in home.glob("*/SKILL.md")}, expected, group)
             self.assertTrue((home / "factory/AGENT.md").is_file(), group)
             for name in expected:
@@ -144,13 +150,51 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((rust / "examples/user.rs").read_text(), "pub struct User;\n")
 
     def test_multiple_stacks_install_their_union_once(self):
+        (self.project / "package.json").write_text('{"dependencies": {"@inertiajs/react": "^3"}}')
         self.install("laravel-php", "nest", "nest", "--project", str(self.project))
-        self.assertEqual(self.installed(), SHARED | {"laravel-php-models", "laravel-php-controllers",
-                                                    "nest-dtos", "typescript-best-practices"})
+        self.assertEqual(self.installed(), SHARED | WITH_STACK | {
+            "laravel-php-models", "laravel-php-controllers", "nest-dtos", "frontend-table-design",
+        })
         text = (self.project / "AGENTS.md").read_text()
         for name in self.installed():
             self.assertEqual(text.count(f"| `{name}` |"), 1, name)
         self.assertEqual((self.skills / "typescript-best-practices/LICENSE").read_text(), "MIT License\n")
+
+    def test_api_and_tooling_dependencies_leave_out_frontend_skills(self):
+        package = {
+            "name": "react",
+            "scripts": {"build": "next build"},
+            "dependencies": {"@nestjs/core": "^11", "express": "^5", "axios": "^1"},
+            "devDependencies": {"typescript": "^5", "vitest": "^4", "@types/react": "^19"},
+        }
+        (self.project / "package.json").write_text(json.dumps(package))
+        out = self.install("all", "--project", self.project).stdout
+        self.assertIn("typescript-best-practices", self.installed())
+        self.assertNotIn("frontend-table-design", self.installed())
+        self.assertFalse((self.skills / "frontend").exists())
+        self.assertNotIn("with TypeScript and frontend skills", out)
+        for host in ("AGENTS.md", "CLAUDE.md"):
+            self.assertNotIn("frontend-table-design", (self.project / host).read_text())
+
+    def test_reinstall_rechecks_frontend_dependencies_and_preserves_existing_files(self):
+        package = self.project / "package.json"
+        self.install("nest", "--project", self.project)
+        self.assertNotIn("frontend-table-design", self.installed())
+        package.write_text('{"devDependencies": {"vue": "^3"}}')
+        out = self.install("nest", "--project", self.project).stdout
+        self.assertIn("with TypeScript and frontend skills", out)
+        page = self.skills / "frontend-table-design/SKILL.md"
+        self.assertEqual(claude_frontmatter(page)["name"], "frontend-table-design")
+        for host in ("AGENTS.md", "CLAUDE.md"):
+            self.assertIn("| `frontend-table-design` |", (self.project / host).read_text())
+        self.assertIn("0 of", self.install("nest", "--project", self.project).stdout)
+
+        page.write_text("Local edits\n")
+        package.write_text('{"dependencies": {"@nestjs/core": "^11"}}')
+        self.install("nest", "--project", self.project)
+        self.assertEqual(page.read_text(), "Local edits\n")
+        for host in ("AGENTS.md", "CLAUDE.md"):
+            self.assertNotIn("frontend-table-design", (self.project / host).read_text())
 
     def test_new_skills_join_their_stack_automatically(self):
         group = self.tmp / "source/skills/laravel-go"
@@ -182,14 +226,16 @@ class InstallTest(unittest.TestCase):
         self.assertEqual((self.project / "CLAUDE.md").read_text(), "@AGENTS.md\n")
 
     def test_each_installed_group_s_index_ships_beside_its_skills(self):
+        (self.project / "package.json").write_text('{"dependencies": {"react-dom": "^19"}}')
         self.install("laravel-rust", "--project", str(self.project))
         self.assertEqual((self.skills / "laravel-rust/index.md").read_text(), "# laravel-rust index\n")
+        self.assertEqual((self.skills / "frontend/index.md").read_text(), "# frontend index\n")
         self.assertEqual((self.skills / "quality/index.md").read_text(), "# quality index\n")
         self.assertNotIn("| `laravel-rust` |", (self.project / "AGENTS.md").read_text())
 
     def test_groups_without_an_index_or_not_installed_ship_none(self):
         self.install("laravel-php", "--project", str(self.project))
-        for group in ("planning", "laravel-php", "laravel-rust", "typescript"):
+        for group in ("planning", "laravel-php", "laravel-rust", "typescript", "frontend"):
             self.assertFalse((self.skills / group).exists())
         self.assertTrue((self.skills / "quality/index.md").is_file())
 
@@ -208,11 +254,12 @@ class InstallTest(unittest.TestCase):
         self.assertEqual(list(self.project.iterdir()), [])
 
     def test_all_installs_every_offered_skill_and_the_factory_but_nothing_archived(self):
+        (self.project / "package.json").write_text('{"dependencies": {"react": "^19"}}')
         self.install("all", "--project", str(self.project))
-        self.assertEqual(self.installed(), {"laravel-rust-models", "laravel-rust-handlers", "laravel-php-models",
-                                            "laravel-go-handlers", "laravel-go-models", "laravel-go-validation",
-                                            "laravel-php-controllers", "nest-dtos", "typescript-best-practices",
-                                            "planning-brainstorming", "knowledge-learning", "quality-review"})
+        self.assertEqual(self.installed(), SHARED | WITH_STACK | {
+            "laravel-rust-models", "laravel-rust-handlers", "laravel-php-models", "laravel-php-controllers",
+            "laravel-go-handlers", "laravel-go-models", "laravel-go-validation", "nest-dtos", "frontend-table-design",
+        })
         self.assertTrue((self.skills / "factory/AGENT.md").is_file())
         self.assertFalse((self.skills / "laravel-actions").exists())
         self.assertFalse((self.skills / "archive-laravel").exists())
@@ -232,9 +279,15 @@ class InstallTest(unittest.TestCase):
         self.assertRegex(out, r"(?m)^  nest\s+NestJS\s+1 skill$")
         self.assertIn("basic", out)
         self.assertIn("Brainstorming, learning, Factory and 1 quality skill", out)
+        self.assertIn("No frontend dependencies detected", out)
         self.assertNotIn("laravel-rust-handlers", out)
         self.assertNotIn("archive", out)
         self.assertEqual(list(self.project.iterdir()), [])
+        package = self.project / "package.json"
+        package.write_text('{"devDependencies": {"vite": "^6"}}')
+        out = self.install("--list", "--project", self.project).stdout
+        self.assertIn("Frontend dependencies detected", out)
+        self.assertEqual(list(self.project.iterdir()), [package])
 
     def test_basic_preserves_a_previous_stack(self):
         self.install("laravel-go", "--project", str(self.project))
@@ -542,8 +595,11 @@ class InstallTest(unittest.TestCase):
     def test_user_install_uses_home_paths(self):
         home = self.tmp / "home"
         home.mkdir()
+        (home / "package.json").write_text('{"dependencies": {"@nestjs/core": "^11"}}')
         self.install("all", home=home)
         self.assertTrue((home / ".ai/skills/laravel-rust-models/SKILL.md").is_file())
+        self.assertTrue((home / ".ai/skills/frontend-table-design/SKILL.md").is_file())
+        self.assertTrue((home / ".ai/skills/frontend/index.md").is_file())
         for directory in (".claude", ".agents"):
             pointer = home / directory / "skills/planning-brainstorming/SKILL.md"
             self.assertIn("Read `~/.ai/skills/planning-brainstorming/SKILL.md`", pointer.read_text())

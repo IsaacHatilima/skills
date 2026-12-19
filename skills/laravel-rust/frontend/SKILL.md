@@ -7,6 +7,8 @@ description: "Use when adding or changing Inertia React pages in a Laravel Rust 
 
 Applies to: `resources/js/**` and `resources/css/**`.
 
+Use the referenced `frontend/` design skills when installed.
+
 This builds on the official `inertia-frontend` skill, which covers Tailwind v4, `<Link>`, `<Form>`, deferred props, SSR and the verification commands. Read `inertia.md` and "Rendering links with Inertia" in `pagination.md` in the installed docs. For client-side APIs, read the Inertia v3 docs, whose server examples are PHP.
 
 ## Where pages live
@@ -76,8 +78,9 @@ export interface Paginator<T> {
 
 ## Forms
 
-- Use Inertia's `<Form action={..} method="patch">`, as `inertia-frontend` prefers. Each input's `name` is the input struct's field name (`title`, `published_at`), and its error is `errors.title`. Render each error directly under its own input, with `id="<field>-error"`, and link it from the input with `aria-describedby` and `aria-invalid` while the error is present, so screen readers announce it with the field. Never collect a field's error under another input. Disable the submit button while `processing`.
-- Validation runs on the server. A failed submission redirects back, and `<Form>` shows the errors and keeps the input. The browser's own checks (`required`, `maxLength`) are only a convenience.
+- Use Inertia's `<Form action={..} method="patch">`, as `inertia-frontend` prefers. Each input's `name` is the input struct's field name (`title`, `published_at`), and its error is `errors.title`. Render each error directly under its own input, with `id="<field>-error"`, and link it from the input with `aria-describedby` and `aria-invalid` while the error is present, so screen readers announce it with the field. Never collect a field's error under another input.
+- Use `processing` to disable the submit button and show progress inside it (see `frontend/button-design`).
+- Validation runs on the server. A failed submission redirects back, and `<Form>` shows the errors and keeps the input. Focus the first invalid field once the errors render (see `frontend/form-design`). Omit `required` unless explicitly requested (see `frontend/input-design`).
 - Render enum choices from the options prop (`sorts.map((sort) => ..)` with `sort.value` and `sort.label`). Never hard-code the values or their wording (see `models`).
 - For JSON lookups without a page visit, such as search as you type, use `useHttp` from the installed `@inertiajs/react` against a JSON route. Debounce it. Cancelling an in-flight request rejects its promise, so treat a cancellation as expected and report only other failures.
 
@@ -107,7 +110,6 @@ export default function Create() {
                                 name="email"
                                 type="email"
                                 autoComplete="email"
-                                required
                                 autoFocus
                                 aria-invalid={!!errors.email}
                                 aria-describedby={errors.email ? 'email-error' : undefined}
@@ -125,7 +127,6 @@ export default function Create() {
                                 name="password"
                                 type="password"
                                 autoComplete="current-password"
-                                required
                                 aria-invalid={!!errors.password}
                                 aria-describedby={errors.password ? 'password-error' : undefined}
                             />
@@ -140,7 +141,7 @@ export default function Create() {
                             <Label htmlFor="remember">Remember me</Label>
                         </div>
                         <Button type="submit" disabled={processing} className="w-full">
-                            Log in
+                            {processing ? 'Logging in…' : 'Log in'}
                         </Button>
                     </>
                 )}
@@ -183,7 +184,6 @@ export default function Create() {
                                 id="name"
                                 name="name"
                                 autoComplete="name"
-                                required
                                 autoFocus
                                 aria-invalid={!!errors.name}
                                 aria-describedby={errors.name ? 'name-error' : undefined}
@@ -201,7 +201,6 @@ export default function Create() {
                                 name="email"
                                 type="email"
                                 autoComplete="email"
-                                required
                                 aria-invalid={!!errors.email}
                                 aria-describedby={errors.email ? 'email-error' : undefined}
                             />
@@ -218,7 +217,6 @@ export default function Create() {
                                 name="password"
                                 type="password"
                                 autoComplete="new-password"
-                                required
                                 aria-invalid={!!errors.password}
                                 aria-describedby={errors.password ? 'password-error' : undefined}
                             />
@@ -235,7 +233,6 @@ export default function Create() {
                                 name="password_confirmation"
                                 type="password"
                                 autoComplete="new-password"
-                                required
                                 aria-invalid={!!errors.password_confirmation}
                                 aria-describedby={
                                     errors.password_confirmation ? 'password_confirmation-error' : undefined
@@ -248,7 +245,7 @@ export default function Create() {
                             )}
                         </div>
                         <Button type="submit" disabled={processing} className="w-full">
-                            Register
+                            {processing ? 'Registering…' : 'Register'}
                         </Button>
                     </>
                 )}
@@ -294,7 +291,7 @@ export interface User {
 
 ```tsx
 // resources/js/components/auth-nav.tsx
-import { Link, usePage } from '@inertiajs/react';
+import { Form, Link, usePage } from '@inertiajs/react';
 
 import type { User } from '@/types/user';
 
@@ -311,9 +308,13 @@ export function AuthNav() {
             {user ? (
                 <>
                     <span>{user.name}</span>
-                    <Link href="/logout" method="delete" as="button" className="underline underline-offset-4">
-                        Log out
-                    </Link>
+                    <Form action="/logout" method="delete">
+                        {({ processing }) => (
+                            <button type="submit" disabled={processing} className="underline underline-offset-4">
+                                {processing ? 'Logging out…' : 'Log out'}
+                            </button>
+                        )}
+                    </Form>
                 </>
             ) : (
                 <>
@@ -334,7 +335,7 @@ Render `<AuthNav />` first inside the page's outer container, which must be `rel
 - Flash in the shape the project's flash reader expects:
   - The skeleton's `Toaster` (`components/ui/sonner.tsx`, through `hooks/use-flash-toast.ts`) reads `flash.toast` as `{ type: 'success' | 'info' | 'warning' | 'error', message: string }`. Nothing mounts it by default.
   - The official `inertia-frontend` example flashes a plain string and checks `typeof toast === 'string'`.
-- Flash only after a deliberate change whose result isn't obvious on the next page.
+- Show one success toast after a user-initiated change. Keep validation errors inline and background updates quiet (see `frontend/notifications`).
 
 ## Pagination and select options
 

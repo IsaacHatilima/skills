@@ -55,7 +55,7 @@ The feature folder is the domain-driven layout, which the project declares in it
 - **Inertia:** `inertia::render("Blog/Index", props! { blogs })`. The component name is the page's path under `resources/js/pages` without its extension, in the official PascalCase (`Blog/Index` for `resources/js/pages/Blog/Index.tsx`, `BlogPost/Show` for the `blog-post` feature). Pass the actions' results and any enum options the page needs.
 - **Web writes:**
   - Redirect with `redirect!(..)` or `Redirect::back()`. After login, use `Redirect::intended(home, ())`, where `home` is the signed-in home page's handler: `welcome::show` until the app has a dashboard.
-  - Flash only when a deliberate change would otherwise be unclear. Inertia pages use `inertia::flash("toast", ..)?`, in the shape the page's flash reader expects (see `frontend`), and template pages use `.with("status", "..")`. Background writes, such as marking a notice as read, need no flash.
+  - After a user-initiated change succeeds, flash one confirmation before redirecting. Inertia pages use `inertia::flash("toast", ..)?` in the shape the page's flash reader expects (see `frontend`). Template pages use `.with("status", "..")`. Background writes, such as marking a notice as read, need no flash.
 - **JSON API:** return `Json(value)` for reads and updates (200), `Created(value)` for synchronous creation (201), `(StatusCode::ACCEPTED, Json(value))` for queued work, and `NoContent` for deletes (204). If the project already has its own envelope, use it instead. Laravel renders 401, 403, 404 and 422 centrally, so don't build them by hand.
 
 ## Feature folder example

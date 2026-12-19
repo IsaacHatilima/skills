@@ -123,7 +123,7 @@ If neither command is available, it stops before writing files. You can override
 | `.agents/skills/factory/SKILL.md`, `.codex/agents/*.toml` | Codex: the `$factory` pointer and the ten agents |
 | A block in `AGENTS.md` for Codex or `CLAUDE.md` for Claude Code | where each agent finds the skills |
 
-Every installation includes Factory, brainstorming, learning and all quality skills. Selecting any stack also installs TypeScript. The installer never overwrites a file that differs without `--force`, and writes nothing when any would be.
+Every installation includes Factory, brainstorming, learning and all quality skills. Selecting any stack also installs TypeScript. Account-wide stack installs include all frontend design skills. Project installs add them when the target project's `package.json` declares a frontend dependency such as React, Inertia or Vite. The installer never overwrites a file that differs without `--force`, and writes nothing when any would be.
 
 Start a job directly with `$factory <description>` in Codex or `/factory <description>` in Claude Code. The
 assistant checks `job setup-status` before starting work. On a new project or one with missing or placeholder
