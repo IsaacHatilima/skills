@@ -43,8 +43,8 @@ A skill id is the folder path `<group>/<name>` under the library root. For examp
 
 | Skill id | Canonical path | Use when |
 |---|---|---|
-| laravel-rust/actions | `laravel-rust/actions/SKILL.md` | Creating, refactoring, or reviewing a Laravel Rust action function that makes a business decision and runs its queries and writes. |
-| laravel-rust/architecture | `laravel-rust/architecture/SKILL.md` | Placing new Laravel Rust behaviour, starting a feature with domain-driver, naming modules and types, or reviewing where authorization, validation, queries, and responses belong. |
+| laravel-rust/actions | `laravel-rust/actions/SKILL.md` | Designing Laravel Rust action inputs, passing validated structs, mapping columns explicitly, or sharing operations with jobs and commands. |
+| laravel-rust/architecture | `laravel-rust/architecture/SKILL.md` | Grouping Laravel Rust handlers, validations and actions by domain, naming modules and types, or deciding where authorization, queries and responses belong. |
 | laravel-rust/clippy | `laravel-rust/clippy/SKILL.md` | Running, configuring, or fixing rustfmt, Clippy, or the frontend lint and type checks in a Laravel Rust app, or adding stricter lints. |
 | laravel-rust/frontend | `laravel-rust/frontend/SKILL.md` | Adding or changing Inertia React pages in a Laravel Rust app: page location, prop types, links and URLs, forms, pagination, select options, flash messages, or shared components. |
 | laravel-rust/handlers | `laravel-rust/handlers/SKILL.md` | Adding or changing Laravel Rust handlers or routes, building login, register or logout, wiring an input struct and action to an endpoint, or choosing between an Inertia page, a redirect, and a JSON response. |

@@ -13,8 +13,8 @@ This builds on the official `inertia-frontend` skill, which covers Tailwind v4, 
 
 ## Where pages live
 
-- `inertia::render("Blog/Index", ..)` renders `resources/js/pages/Blog/Index.tsx`, in the official PascalCase. The folder is the feature's name in PascalCase, not the entity's, as the official `Posts/Index` is named after the resource: `make:feature notes/Note` renders `"Notes/Index"` from `resources/js/pages/Notes/Index.tsx`. The files are named after the handlers: `Index.tsx`, `Show.tsx`, plus `Create.tsx` and `Edit.tsx` when the feature has those handlers.
-- A feature's own helpers sit beside its pages: `Blog/components/`, `Blog/hooks/` and `Blog/types/blog.ts`, the types file named after the feature in kebab-case (`Notes/types/notes.ts`, which exports `Note`). This is the domain-driven layout the project declares in `AGENTS.md`, and an addition to `inertia-frontend`, which keeps shared types in `resources/js/types/` and single-page types in the page file.
+- Match the handler's Inertia name to the PascalCase path under `resources/js/pages/`. Group related auth flows in `Auth/`, for example `Auth/Login/Create.tsx`, `Auth/Register/Create.tsx` and `Auth/Profile/Edit.tsx`. A standalone resource such as `Blog/Index` renders `resources/js/pages/Blog/Index.tsx`.
+- Keep feature-specific components, hooks and types beside the pages that use them. Examples include `Auth/Profile/components/AppearanceSettings.tsx` and `Blog/types/blog.ts`. Follow existing file naming in each app.
 - Once a second feature uses a component or hook, it moves to `resources/js/components/` or `resources/js/hooks/`, and a shared type moves to `resources/js/types/`.
 - Reuse what the skeleton already has: the UI primitives in `resources/js/components/ui/`, the hooks in `resources/js/hooks/`, and `cn` in `resources/js/lib/utils.ts`. Layouts go in `resources/js/layouts/`.
 - A page default-exports its component and declares `interface Props`. Other components are named exports, in kebab-case files (`pagination.tsx`), and hooks live in `use-*.ts` files, as the skeleton names them.
@@ -39,13 +39,14 @@ Write each page's types from the Rust values the handler passes, field for field
 - Prop names are exactly the keys in `props! { .. }`: `props! { blogs, sorts }` gives `blogs` and `sorts`.
 - Change the TypeScript type in the same change as the Rust struct or action result. `npm run types:check` can't see the Rust side, so feature tests assert the props (see `tests`).
 
-This is the types file `domain-driver make:feature blog/Blog -a` generates:
+The `Blog` resource in `handlers` and `models` uses these types.
 
 ```ts
 // resources/js/pages/Blog/types/blog.ts
 export interface Blog {
     id: number;
     user_id: number;
+    title: string;
     created_at: string;
     updated_at: string;
 }
@@ -71,7 +72,7 @@ export interface Paginator<T> {
 
 ## Links and URLs
 
-- Laravel Rust has no Wayfinder and no client-side route helper. Link with `<Link>` from `@inertiajs/react`, writing a resource path the way `resource!` serves it: `/blog`, `` `/blog/${blog.id}` ``. The module name is the URL segment (see `handlers`).
+- Laravel Rust has no Wayfinder and no client-side route helper. Link with `<Link>` from `@inertiajs/react`, writing a resource path the way `resource!` serves it: `/blog`, `` `/blog/${blog.id}` ``. Check the route definition for explicit paths and prefixes. A domain folder like `auth` does not add a URL segment (see `handlers`).
 - Pass any URL the server has to build as a prop: signed URLs, `storage::temporary_url(..)`, and routes whose paths aren't plain resource paths, built with `route!(..)?` in the handler.
 - A link that changes data uses a method and renders a button: `<Link href={..} method="delete" as="button">`.
 - Query parameters go in `data`: `<Link href="/blog" data={{ sort: 'oldest' }} preserveState>`. The query struct drops values it doesn't recognise (see `validation`).
@@ -86,10 +87,10 @@ export interface Paginator<T> {
 
 ## Login and register pages
 
-The login and register features render `Login/Create` and `Register/Create`. Their generated `Index.tsx`, `Show.tsx` and `types/` are deleted (see "Login and register" in `handlers`). These forms post to literal paths, because the routes are written by hand.
+The handlers render `Auth/Login/Create` and `Auth/Register/Create`. These forms post to `/login` and `/register`. Each field name matches the corresponding validation type, including `first_name` and `last_name` on `Registration`.
 
 ```tsx
-// resources/js/pages/Login/Create.tsx
+// resources/js/pages/Auth/Login/Create.tsx
 import { Form, Link } from '@inertiajs/react';
 
 import { Button } from '@/components/ui/button';
@@ -156,10 +157,10 @@ export default function Create() {
 
 - "Remember me" is a native checkbox. It sends `on`, which the server reads as `true`, and a browser leaves it out when it's unchecked, so `remember` defaults to `false`.
 - `resetOnError` clears the password fields after a failed attempt, and keeps the email.
-- `Register/Create.tsx` follows the same pattern, posting to `/register`. Both password inputs use `autoComplete="new-password"`, and the confirmation shows its own mismatch error (see `validation`):
+- `Auth/Register/Create.tsx` follows the same pattern, posting to `/register`. Both password inputs use `autoComplete="new-password"`, and the confirmation shows its own mismatch error (see `validation`):
 
 ```tsx
-// resources/js/pages/Register/Create.tsx
+// resources/js/pages/Auth/Register/Create.tsx
 import { Form, Link } from '@inertiajs/react';
 
 import { Button } from '@/components/ui/button';
@@ -179,18 +180,33 @@ export default function Create() {
                 {({ errors, processing }) => (
                     <>
                         <div className="space-y-1">
-                            <Label htmlFor="name">Name</Label>
+                            <Label htmlFor="first_name">First name</Label>
                             <Input
-                                id="name"
-                                name="name"
-                                autoComplete="name"
+                                id="first_name"
+                                name="first_name"
+                                autoComplete="given-name"
                                 autoFocus
-                                aria-invalid={!!errors.name}
-                                aria-describedby={errors.name ? 'name-error' : undefined}
+                                aria-invalid={!!errors.first_name}
+                                aria-describedby={errors.first_name ? 'first_name-error' : undefined}
                             />
-                            {errors.name && (
-                                <p id="name-error" className="text-sm text-red-600">
-                                    {errors.name}
+                            {errors.first_name && (
+                                <p id="first_name-error" className="text-sm text-red-600">
+                                    {errors.first_name}
+                                </p>
+                            )}
+                        </div>
+                        <div className="space-y-1">
+                            <Label htmlFor="last_name">Last name</Label>
+                            <Input
+                                id="last_name"
+                                name="last_name"
+                                autoComplete="family-name"
+                                aria-invalid={!!errors.last_name}
+                                aria-describedby={errors.last_name ? 'last_name-error' : undefined}
+                            />
+                            {errors.last_name && (
+                                <p id="last_name-error" className="text-sm text-red-600">
+                                    {errors.last_name}
                                 </p>
                             )}
                         </div>
@@ -260,32 +276,36 @@ export default function Create() {
 
 - Logging out is a button that sends `DELETE`, not a link a crawler could follow. Put it where people look for it: top right, at the page's normal text contrast, never as a muted footer link.
 
-The pages know who is signed in through a shared `user` prop. `User` marks its password and remember token `#[serde(skip)]`, so sharing the model exposes neither (`tests` checks this):
+Share only what the navigation needs. In the example app, the session provider has already loaded `user.profile`. The middleware derives a display name without sending the entire user or profile. Keep the address on the profile page and credentials out of all props (see `models` and `tests`).
 
 ```rust
 // src/http/middleware/handle_inertia_requests.rs, inside impl inertia::Middleware
-    async fn share(&self, request: &Request) -> laravel::Result<Props> {
-        let user: Option<User> = request.user().await?;
-
-        Ok(props! {
-            name => laravel::config().app.name.clone(),
-            user => user,
-            status => request.session().ok().and_then(|session| session.get::<String>("status")),
+async fn share(&self, request: &Request) -> laravel::Result<Props> {
+    let user = request.user::<User>().await?.map(|user| {
+        serde_json::json!({
+            "name": format!("{} {}", user.profile.first_name, user.profile.last_name),
+            "email": user.email,
+            "avatarUrl": null,
+            "two_factor_enabled": user.two_factor_secret.is_some(),
         })
-    }
+    });
+    Ok(props! {
+        name => laravel::config().app.name.clone(),
+        user,
+        status => request.session().ok().and_then(|session| session.get::<String>("status")),
+    })
+}
 ```
 
-The shared type lives in `resources/js/types/`, and the nav in `resources/js/components/`, because every page can use them:
+The shared type lives in `resources/js/types/` and the navigation in `resources/js/components/`.
 
 ```ts
 // resources/js/types/user.ts
 export interface User {
-    id: number;
     name: string;
     email: string;
-    email_verified_at: string | null;
-    created_at: string;
-    updated_at: string;
+    avatarUrl: string | null;
+    two_factor_enabled: boolean;
 }
 ```
 
@@ -331,7 +351,8 @@ Render `<AuthNav />` first inside the page's outer container, which must be `rel
 
 ## Flash messages
 
-- The handler flashes with `inertia::flash("toast", value)?` before it redirects. The value arrives in `usePage().flash`, not in the props, so it doesn't come back with the browser's back button.
+- Follow the project's delivery path. With `redirect!(edit).with("status", "Profile saved.")`, the Inertia middleware above shares `status`. The auth layout can show it in a form alert and the dashboard layout can show it through Sonner. Choose one reader for each page.
+- In apps using `inertia::flash("toast", value)?` before the redirect, read `usePage().flash`. Avoid also sending the same message as a `status` prop.
 - Flash in the shape the project's flash reader expects:
   - The skeleton's `Toaster` (`components/ui/sonner.tsx`, through `hooks/use-flash-toast.ts`) reads `flash.toast` as `{ type: 'success' | 'info' | 'warning' | 'error', message: string }`. Nothing mounts it by default.
   - The official `inertia-frontend` example flashes a plain string and checks `typeof toast === 'string'`.
@@ -339,10 +360,10 @@ Render `<AuthNav />` first inside the page's outer container, which must be `rel
 
 ## Pagination and select options
 
-These snippets aren't generated. They extend the generated `Index.tsx` with the `BlogSort` options from `models` and the paginator's links. The paginator builds its own link labels, which include HTML entities such as `&laquo;`, so they're rendered as HTML (see `security`). Its links keep `?sort=` because the action returns `paginator.appends(&filters)` (see `actions`). Two gap entries can share the label `...`, so the links are keyed by index; the server orders them and they're never reordered:
+These snippets implement `Index.tsx` with the `BlogSort` options from `models` and the paginator's links. The paginator builds its own link labels, which include HTML entities such as `&laquo;`, so they're rendered as HTML (see `security`). Its links keep `?sort=` because the action returns `paginator.appends(filters)` (see `actions`). Two gap entries can share the label `...`, so the links are keyed by index; the server orders them and they're never reordered:
 
 ```ts
-// resources/js/pages/Blog/types/blog.ts, after the generated types
+// resources/js/pages/Blog/types/blog.ts, after the paginator types
 export type BlogSort = 'newest' | 'oldest';
 ```
 
@@ -403,7 +424,7 @@ export default function Index({ blogs, sorts }: Props) {
             <ul className="mt-4 space-y-2">
                 {blogs.data.map((blog) => (
                     <li key={blog.id}>
-                        <Link href={`/blog/${blog.id}`}>Blog #{blog.id}</Link>
+                        <Link href={`/blog/${blog.id}`}>{blog.title}</Link>
                     </li>
                 ))}
             </ul>
@@ -417,4 +438,4 @@ export default function Index({ blogs, sorts }: Props) {
 
 - Run `npm run types:check`, `npm run check` and `npm run build`, as `inertia-frontend` lists them.
 - Feature tests assert each page's component and props (see `tests`). `.component("Blog/Index")` also fails when the page file is missing.
-- The skeleton has no browser test runner. Check the page in a browser after a visible change, and report what you didn't look at.
+- Run the project’s browser tests when available. Check the visible flow and report any unverified states.

@@ -5,16 +5,14 @@ description: "Use when writing or changing a Laravel Rust policy, deciding who m
 
 # Policies
 
-Applies to: `src/http/handlers/<feature>/policy.rs`, `src/policies/**`, and the policy checks in handlers and input structs.
+Applies to: `src/models/<model>.rs`, `src/policies/**` and policy checks in `src/http/handlers/**` and `src/http/validations/**`.
 
 This builds on the official `auth-and-authorization` skill. Read `authorization.md` in the installed docs for the full API, including extra arguments, policies for types other than `User`, and `before` with the ability name.
 
 ## Where a policy lives
 
-- A feature's policy lives in its `policy.rs`, with `pub(super)` on the struct and its methods, so only the feature can use it. This is the domain-driven layout the project declares in `AGENTS.md` (see `architecture`). It overrides the placement in `auth-and-authorization` and `database-and-models`, which put the policy in the model file.
-- One policy per model, named `<Model>Policy`, on a unit struct.
-- A policy that belongs to no model, such as an `AdminPolicy` for a dashboard, lives in `src/policies/` from the start (as the `AGENTS.md` block says), `pub` and re-exported from `src/policies/mod.rs`.
-- Move it to `src/policies/<model>.rs` in the change that gives it a second caller: another feature, an API module, a nested resource, a job, a command, or the Inertia middleware's shared props. Declare `pub mod policies;` in `src/lib.rs`, re-export it from `src/policies/mod.rs`, make the struct and its methods `pub`, and update every import. Don't leave a re-export in the feature.
+- Put a model's `<Model>Policy` unit struct and its abilities alongside the model and factory. Re-export it from `src/models/mod.rs` with `pub use blog::{Blog, BlogFactory, BlogPolicy, BlogSort};`. Handlers, validations, middleware and jobs can import the same policy.
+- Only create a policy for actual permission decisions. Guest login and registration need no policy. Put a policy without a model in `src/policies/` when the app uses that convention. Repeated session guards belong in middleware (see `handlers`).
 - `#[policy]` treats every function in its block as an ability. Put helpers in a second `impl` block without `#[policy]`.
 
 ## Abilities
@@ -23,29 +21,27 @@ This builds on the official `auth-and-authorization` skill. Read `authorization.
 - The user comes first, then the record. Abilities without a record (`create`, `view_any`) take only the user.
 - Return `bool`. Return `Access` only to deny with a message or with a 404 (see below).
 - Decide from the user, the record and the fields already loaded on it. Compare `user.id == blog.user_id`, never a loaded relation and never a value from input.
-- A decision that needs a query makes the method `async` and returns `laravel::Result<bool>` or `laravel::Result<Access>`. The query itself goes through one of the feature's actions (see `architecture`). An `Err` fails the request with a 500, not a denial.
+- A decision that needs a query makes the method `async` and returns `laravel::Result<bool>` or `laravel::Result<Access>`. The query itself goes through a domain action (see `architecture`). An `Err` fails the request with a 500, not a denial.
 
-This is the policy `domain-driver make:feature blog/Blog -a` generates. Only the owner may view, update or delete a blog:
+This example assumes `User` is already imported in the `Blog` model file. Only the owner may view, update or delete a blog.
 
 ```rust
-// src/http/handlers/blog/policy.rs
+// src/models/blog.rs
 use laravel::auth::policy;
 
-use crate::models::{Blog, User};
-
-pub(super) struct BlogPolicy;
+pub struct BlogPolicy;
 
 #[policy]
 impl BlogPolicy {
-    pub(super) fn view(user: &User, blog: &Blog) -> bool {
+    pub fn view(user: &User, blog: &Blog) -> bool {
         user.id == blog.user_id
     }
 
-    pub(super) fn update(user: &User, blog: &Blog) -> bool {
+    pub fn update(user: &User, blog: &Blog) -> bool {
         user.id == blog.user_id
     }
 
-    pub(super) fn delete(user: &User, blog: &Blog) -> bool {
+    pub fn delete(user: &User, blog: &Blog) -> bool {
         user.id == blog.user_id
     }
 }
@@ -56,29 +52,27 @@ impl BlogPolicy {
 - `false` denies with a 403 and "This action is unauthorized." Use `Access::deny("You do not own this blog.")` when the user needs a different reason. The message is a plain literal.
 - When a record's existence is private, such as another team's project or someone's draft, deny with `Access::deny_as_not_found()`, which responds with a 404. `auth-and-authorization` prefers 404 for cross-tenant isolation. Use it on every ability for that record (`view`, `update`, `delete`), so no route gives away that the record exists.
 - A missing id is already a 404 from route model binding, and `.scope_bindings()` turns a child of another parent into a 404 (see `handlers`).
-- Lists don't use the policy to hide records. The `index` action only reads the actor's own records (see `actions`).
+- Lists don't use the policy to hide records. The `list_blogs` action only reads the actor's own records (see `actions`).
 
-This variant isn't generated. It hides other users' blogs behind a 404:
+This variant hides other users’ blogs behind a 404.
 
 ```rust
-// src/http/handlers/blog/policy.rs
+// src/models/blog.rs
 use laravel::auth::{Access, policy};
 
-use crate::models::{Blog, User};
-
-pub(super) struct BlogPolicy;
+pub struct BlogPolicy;
 
 #[policy]
 impl BlogPolicy {
-    pub(super) fn view(user: &User, blog: &Blog) -> Access {
+    pub fn view(user: &User, blog: &Blog) -> Access {
         Self::owner_only(user, blog)
     }
 
-    pub(super) fn update(user: &User, blog: &Blog) -> Access {
+    pub fn update(user: &User, blog: &Blog) -> Access {
         Self::owner_only(user, blog)
     }
 
-    pub(super) fn delete(user: &User, blog: &Blog) -> Access {
+    pub fn delete(user: &User, blog: &Blog) -> Access {
         Self::owner_only(user, blog)
     }
 }
@@ -105,7 +99,7 @@ impl BlogPolicy {
   `before` takes `&User`, so guests skip it. To leave an ability out, such as `force_delete`, take the ability name as a second `&str` argument.
 - The role is a column on `User` (`auth-and-authorization` keeps one guard and checks roles in policies). It's set by a command, a seeder or an admin-only form, and never declared on an input struct a user can submit.
 
-This variant isn't generated. Anyone may view a published blog, only verified users may create one, and administrators may do everything. It needs two columns (see `migrations`):
+In this variant anyone may view a published blog, only verified users may create one, and administrators may do everything. It needs two columns (see `migrations`):
 
 - `table.timestamp("published_at").nullable();` on `blogs`, read as `pub published_at: Option<Timestamp>` on `Blog`;
 - `table.boolean("is_admin").default(false);` on `users`, read as `#[default] pub is_admin: bool` on `User`.
@@ -113,12 +107,10 @@ This variant isn't generated. Anyone may view a published blog, only verified us
 The policy:
 
 ```rust
-// src/http/handlers/blog/policy.rs
+// src/models/blog.rs
 use laravel::auth::policy;
 
-use crate::models::{Blog, User};
-
-pub(super) struct BlogPolicy;
+pub struct BlogPolicy;
 
 #[policy]
 impl BlogPolicy {
@@ -126,19 +118,19 @@ impl BlogPolicy {
         user.is_admin.then_some(true)
     }
 
-    pub(super) fn view(user: Option<&User>, blog: &Blog) -> bool {
+    pub fn view(user: Option<&User>, blog: &Blog) -> bool {
         blog.published_at.is_some() || user.is_some_and(|user| user.id == blog.user_id)
     }
 
-    pub(super) fn create(user: &User) -> bool {
+    pub fn create(user: &User) -> bool {
         user.email_verified_at.is_some()
     }
 
-    pub(super) fn update(user: &User, blog: &Blog) -> bool {
+    pub fn update(user: &User, blog: &Blog) -> bool {
         user.id == blog.user_id
     }
 
-    pub(super) fn delete(user: &User, blog: &Blog) -> bool {
+    pub fn delete(user: &User, blog: &Blog) -> bool {
         user.id == blog.user_id
     }
 }
@@ -151,23 +143,25 @@ impl BlogPolicy {
 | `index` | None by default, because the action scopes the list to the actor. If some signed-in users may not list at all: `user.authorize(BlogPolicy::view_any, ()).await?` | The handler |
 | `show`, `edit` | `user.authorize(BlogPolicy::view, &blog).await?` as the first line, or on `Auth<User>` for a guest-visible route | The handler, because a `#[laravel::query]` struct can't authorize |
 | `store` | `#[validate(authenticated)]`, or `authorize(BlogPolicy::create)` when not every signed-in user may create | The input struct |
-| `update`, `destroy` | `authorize(BlogPolicy::update, route("blog"))`, with one `route("..")` per record the method takes | The input struct |
+| `update` | `authorize(BlogPolicy::update, route("blog"))` | The input struct |
+| `destroy` without a body | `user.authorize(BlogPolicy::delete, &blog).await?` | The handler, before calling `delete_blog` |
 
 - The route parameter is the singular of the module name: `route("blog")` for `resource!(blog)`, `route("post")` for `resource!(posts)`.
-- Checks happen in handlers and input structs only. Actions trust their caller and never authorize. A job or command acting for a user checks `user.can(..)` before calling the action.
+- For a write with a body, the input struct can authorize the bound record. For an input-free operation, authorize in the handler. Actions rely on the caller for permission checks. A job or command acting for a user checks `user.can(..)` before calling the action.
 - Being logged in isn't authorization. An `Authenticated<User>` argument doesn't let a user act on another user's record.
 
 With the variant policy above, `store` is gated by `create`, and `show` is open to guests:
 
 ```rust
-// src/http/handlers/blog/validation/create_validation.rs
-use crate::models::Blog;
+// src/http/validations/publishing/create_blog_validation.rs
+use crate::models::BlogPolicy;
 
-use super::super::policy::BlogPolicy;
-
-#[laravel::input(fills = Blog)]
+#[laravel::input]
 #[validate(authorize(BlogPolicy::create))]
-pub struct CreateBlog {}
+pub struct CreateBlog {
+    #[validate(required, max_length(255))]
+    pub(crate) title: String,
+}
 ```
 
 ```rust
@@ -183,25 +177,24 @@ resource!(blog::{show});
 
 The page hides buttons the user can't use, so pass the checked abilities as props. The page reads them as `can: { update: boolean; delete: boolean }`.
 
-This `show` isn't generated. It goes with the guest-visible variant above, and adds `use laravel::auth::Auth;` and `use serde_json::json;` to the handler's imports:
+For the guest-visible variant, import `laravel::auth::Auth` and `serde_json::json` in the handler.
 
 ```rust
-// src/http/handlers/blog/handler.rs
-pub async fn show(auth: Auth<User>, blog: Blog, Query(input): Query<GetBlog>) -> laravel::Result<Page> {
+// src/http/handlers/publishing/blog.rs
+pub async fn show(auth: Auth<User>, blog: Blog) -> laravel::Result<Page> {
     auth.authorize(BlogPolicy::view, &blog).await?;
 
     let can = json!({
         "update": auth.can(BlogPolicy::update, &blog).await?,
         "delete": auth.can(BlogPolicy::delete, &blog).await?,
     });
-    let blog = get_blog(blog, input).await?;
 
     Ok(inertia::render("Blog/Show", props! { blog, can }))
 }
 ```
 
 - A hidden button doesn't protect the endpoint. The input struct or handler behind it still authorizes.
-- An ability every page needs, such as whether the user may create blogs, is shared from `HandleInertiaRequests::share` with `request.can(BlogPolicy::create, ())`. That's a second caller, so the policy moves to `src/policies/` first.
+- An ability every page needs, such as whether the user may create blogs, is shared from `HandleInertiaRequests::share` with `request.can(BlogPolicy::create, ())`. Import the policy from `crate::models` there too.
 
 ## Verify
 

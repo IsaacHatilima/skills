@@ -18,7 +18,7 @@ This builds on the official `queues-and-workflows` skill, which chooses between 
 ## Where jobs live and what they do
 
 - A job lives in `src/jobs/<name>.rs` and is re-exported from `src/jobs/mod.rs`, with `pub mod jobs;` in `src/lib.rs`. As the official skill warns, a module that isn't declared is silently skipped.
-- A job is a caller, like a handler. Its `handle` calls a shared action in `src/actions/<domain>.rs` and does no business work of its own (see `actions`). Feature-local actions aren't visible from `src/jobs/`, and a job is the action's second caller, so the action lives in `src/actions/` from the start, without the noun: `actions::blogs::publish`.
+- A job's `handle` calls a domain action in `src/actions/<domain>/<operation>_action.rs`. Pass the reloaded model, IDs, list or other values required by the work. Leave HTTP input types in the HTTP flow. Reuse an existing action in place when its arguments already fit, or extract the shared part (see `actions`).
 - Listeners follow the same rule. An event is a struct in `src/events/` deriving `Event`, and a `#[listener]` function in `src/listeners/` handles it by calling an action. A slow listener is `#[listener(queued)]`, and its event also derives `Queueable`.
 - A scheduled task dispatches a job or calls an action, as the official skill says, so tests can call it directly.
 
@@ -43,15 +43,17 @@ This builds on the official `queues-and-workflows` skill, which chooses between 
 - Inside `db::transaction`, jobs, events, queued listeners, queued mail and notifications wait for the commit, and a rollback discards them. If pushing fails after the commit, the transaction returns the error while the rows stay committed. Retry the dispatch, never the transaction.
 - Use `#[listener(at_dispatch)]` only for a listener whose writes must commit or roll back with the transaction, such as reserving stock.
 
-This example isn't generated. It publishes a blog from a job, assuming the nullable `published_at` column from `policies`. The action returns early when the blog is already published, so a retry changes nothing:
+For auth mail, dispatch from the operation that owns the change. In Laravel Rust 0.4, `verification.send_link(user)` already queues `VerificationEmail`. Registration and resend can share `queue_verification_link(verification, &user)`. For a custom reset flow, queue `ResetPasswordEmail` in the reset-link callback. Verify queued delivery and zero synchronous sends. Avoid adding another job around an already queued delivery.
+
+This example publishes a blog from a job, assuming the nullable `published_at` column from `policies`. The action returns early when the blog is already published, so a retry changes nothing:
 
 ```rust
-// src/actions/blogs.rs
+// src/actions/publishing/publish_blog_action.rs
 use laravel::model::update;
 
 use crate::models::Blog;
 
-pub async fn publish(mut blog: Blog) -> laravel::Result<Blog> {
+pub(crate) async fn publish_blog(mut blog: Blog) -> laravel::Result<Blog> {
     if blog.published_at.is_some() {
         return Ok(blog);
     }
@@ -66,10 +68,17 @@ pub async fn publish(mut blog: Blog) -> laravel::Result<Blog> {
 ```
 
 ```rust
+// src/actions/publishing/mod.rs
+mod publish_blog_action;
+
+pub(crate) use publish_blog_action::publish_blog;
+```
+
+```rust
 // src/jobs/publish_blog.rs
 use laravel::queue::{Queueable, job};
 
-use crate::actions::blogs;
+use crate::actions::publishing::publish_blog;
 use crate::models::Blog;
 
 #[derive(Queueable)]
@@ -80,7 +89,7 @@ pub struct PublishBlog {
 #[job(name = "blogs.publish", tries = 3, backoff = [10.seconds(), 1.minutes()], timeout = 1.minutes())]
 impl PublishBlog {
     async fn handle(self) -> laravel::Result<()> {
-        blogs::publish(self.blog).await?;
+        publish_blog(self.blog).await?;
 
         Ok(())
     }

@@ -5,7 +5,7 @@ description: "Use when reviewing a Laravel Rust change for security, or before d
 
 # Security
 
-Applies to: `src/app.rs`, `src/config/**`, `src/routes/**`, `src/http/**`, `src/models/**`, `database/migrations/**`, `resources/js/**` and `.env*`.
+Applies to: `src/app.rs`, `src/config/**`, `src/routes/**`, `src/http/**`, `src/actions/**`, `src/models/**`, `database/migrations/**`, `resources/js/**` and `.env*`.
 
 This builds on section 5 of the official `writing-laravel-rust-apps` skill and on `auth-and-authorization`. Use it as a checklist when reviewing a change and before a deploy. Where another skill owns a topic, this one points to it. Read `csrf.md`, `middleware.md`, `session.md`, `rate-limiting.md`, `filesystem.md`, `encryption.md` and `deployment.md` in the installed docs before changing those settings.
 
@@ -18,6 +18,7 @@ This builds on section 5 of the official `writing-laravel-rust-apps` skill and o
 ## Privileged fields and secrets
 
 - Owner, tenant, team, role, admin and verification columns are never declared on an input struct, so a request can't set them. The action sets them from the actor or a parent model (see `validation`, `actions`).
+- Trace `Valid(input)` through the borrowed action parameter to each explicit column assignment. Check that the actor supplies ownership and that validation-only fields, such as `password_confirmation`, never reach a write. Test with forged fields in the request.
 - Secrets are `#[serde(skip)]` on the model: password hashes, remember tokens, API token hashes and two-factor secrets. `PasswordHash`, `RememberToken` and `Encrypted<T>` don't implement `Serialize`, so a model with them doesn't compile until they're skipped.
 - If a page shouldn't see a column, return a `#[derive(Serialize)]` struct built in the action instead of the model. Loading a relation sends every field the related model serializes (see `models`).
 - Store sensitive values that the app must read back, such as a third-party API token, as `Encrypted<String>` in a `text` column. Store API tokens that only need checking as a SHA-256 hash, never as plaintext.
@@ -33,16 +34,17 @@ This builds on section 5 of the official `writing-laravel-rust-apps` skill and o
 
 ## Sessions, passwords and tokens
 
-- Laravel's authentication regenerates the session ID and CSRF token on login (`auth.attempt` says so explicitly), and `auth.logout()` invalidates both. A login flow that doesn't go through `Auth` calls `session.regenerate()?` itself.
+- Laravel's authentication regenerates the session ID and CSRF token on login through `auth.login`, and `auth.logout()` invalidates both. A login flow that doesn't go through `Auth` calls `session.regenerate()?` itself.
 - Use a server-side session driver (`database` or `redis`) when logging out must end the session everywhere. A copied `cookie`-driver session stays valid until it expires.
 - Set password strength once with a `PasswordRule` registered in `src/app.rs`, and use the `password` rule on every new password, confirmed by a `password_confirmation` field with `same(password)` (see `validation`). Forms that change credentials add `current_password`.
+- For sensitive settings, validate `current_password` in `ConfirmPassword`, record the expiry in the session, and apply the confirmation middleware to every protected method. Cover direct writes as well as page visits. Keep the confirmation endpoint outside the guarded group.
 - API clients authenticate through a `RequestGuard` behind `Authenticate::via::<ApiTokens>()`. Its tokens are hashed, carry an expiry, and are revocable.
 - Keep one session guard for one `User` type. Model roles as columns on `User` and check them in policies (`auth-and-authorization`).
 
 ## CSRF and webhooks
 
 - `PreventRequestForgery` protects the `web` group. Never remove it from the group.
-- A webhook's handler is a module file in `src/http/handlers/` (as the domain-driven layout in `AGENTS.md` says), and its route goes in `src/routes/api.rs`. Routes there get none of the `web` group's middleware: no cookies, no session and no CSRF check. If the route has to live in `web.rs`, exclude only that route with `.without_middleware::<PreventRequestForgery>()`, or list exact prefixes with `PreventRequestForgery::new().except(["stripe/*"])`.
+- Put the webhook handler under `src/http/handlers/<domain>/` and its route in `src/routes/api.rs`. Routes there get none of the `web` group's middleware: no cookies, no session and no CSRF check. If the route has to live in `web.rs`, exclude only that route with `.without_middleware::<PreventRequestForgery>()`, or list exact prefixes with `PreventRequestForgery::new().except(["stripe/*"])`.
 - A webhook handler verifies the provider's signature before calling any action, and rejects a request whose signature is missing or wrong.
 
 ## CORS
@@ -53,7 +55,7 @@ This builds on section 5 of the official `writing-laravel-rust-apps` skill and o
 ## Rate limits
 
 - Throttle login, registration, password reset, verification, two-factor and upload routes more tightly than the rest, each with its own bucket: `Throttle::per_minute(5).bucket("register")`. A throttle counts every request to the route, including ones that are then rejected.
-- For login, count only failed attempts with `rate_limit::check`, `hit` and `clear`, keyed by the lowercased email and IP, as `authentication.md` shows. Hash the email in the key, as an addition to that page, because traces export cache keys as written. The login handler in `handlers` ("Login and register") does this, and `tests` has the throttle test.
+- In `verify_login`, apply the per-email and IP limit before checking credentials, then clear it on success. Hash the normalized email in the key because traces can expose cache keys. The handler passes the IP and `&input` separately (see `actions` and `handlers`). Test repeated failures and a subsequent correct attempt (see `tests`).
 - `Throttle` keys signed-in users by user ID and guests by IP. Put it after `Authenticate::via::<..>()` so token users are counted by ID. Guest IPs are only right once trusted proxies are configured (see below).
 - A 429 is rendered centrally. Don't build its response by hand.
 
@@ -89,7 +91,7 @@ This builds on section 5 of the official `writing-laravel-rust-apps` skill and o
 
 ## Verify
 
-- **Authorization:** tests cover the owner, another user and a guest on every handler (see `tests`).
+- **Authorization:** tests cover guest and signed-in access, including the owner and another user for owned records (see `tests`).
 - **Props and JSON:** assertions show secrets and unloaded relations are absent (`.missing("blog.user.password")`).
 - **Raw SQL:** `grep -rn "AssertSqlSafe\|db::raw!" src` and read each hit. Do the same for `dangerouslySetInnerHTML`, `|safe` and `Html::raw`.
 - **CSRF:** the test client marks its requests as same-origin, so a CSRF test sets `.header("origin", "https://evil.example")` and `.header("sec-fetch-site", "cross-site")` itself, then expects a 419 on a `web.rs` route.

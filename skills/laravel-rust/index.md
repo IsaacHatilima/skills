@@ -8,13 +8,13 @@ Select by the code actually changed, and choose the skills whose documented scop
 
 | Skill id | Roles | Required | When |
 |---|---|---|---|
-| `laravel-rust/architecture` | spec-writer, builder, reviewer-code |  | Any change to the app: where behaviour goes, feature folders, and scaffolding a feature with domain-driver. |
+| `laravel-rust/architecture` | spec-writer, builder, reviewer-code |  | Placing handlers, validations, actions, models and pages by domain for any app change. |
 | `laravel-rust/handlers` | spec-writer, builder, reviewer-code, reviewer-security |  | Handlers or routes change, including route groups and middleware such as Authenticate, RedirectIfAuthenticated and Throttle, and login and register. |
 | `laravel-rust/validation` | spec-writer, builder, reviewer-code, reviewer-security |  | An input or query struct, its rules, or who may submit it changes. |
-| `laravel-rust/actions` | spec-writer, builder, reviewer-code |  | An action changes. |
+| `laravel-rust/actions` | spec-writer, builder, reviewer-code |  | An operation, its input, database writes or queued effects change. |
 | `laravel-rust/models` | spec-writer, builder, reviewer-code |  | A model, its owner, relationships, scopes, factory or value enums change. |
-| `laravel-rust/migrations` | spec-writer, builder, reviewer-code |  | A migration, table, column, index or foreign key changes, including a generated one the feature keeps or deletes. |
-| `laravel-rust/policies` | spec-writer, builder, reviewer-code, reviewer-security |  | A policy or authorization check changes, including a generated policy kept or deleted. |
+| `laravel-rust/migrations` | spec-writer, builder, reviewer-code |  | A migration, table, column, index or foreign key changes. |
+| `laravel-rust/policies` | spec-writer, builder, reviewer-code, reviewer-security |  | A model policy, middleware guard or authorization check changes. |
 | `laravel-rust/frontend` | spec-writer, builder, reviewer-code, reviewer-ux, reviewer-ui |  | Inertia React pages, props, forms, links, pagination or flash messages change. |
 | `laravel-rust/jobs` | spec-writer, builder, reviewer-code |  | Queued jobs, events, listeners, or queued mail or notifications change. |
 | `laravel-rust/tests` | spec-writer, builder, reviewer-code |  | Any behaviour change: the test layers and the owner, other-user and guest access matrix the criteria name. |
@@ -25,14 +25,14 @@ Select by the code actually changed, and choose the skills whose documented scop
 
 Each `laravel-rust/*` skill names the official Laravel Rust skill it builds on, in the project's `.agents/skills/<name>/SKILL.md` (for example `auth-and-authorization`, `validation-and-input`, `database-and-models`, `inertia-frontend`, `queues-and-workflows`, `testing-laravel-rust-apps`, `writing-laravel-rust-apps`). Select the official skill alongside its `laravel-rust` skill, for the same roles, when the task is in its area, and record the main checkout's absolute path. Where the two differ, the `laravel-rust` skill says which one wins.
 
-For example, register and login select `architecture`, `handlers`, `validation`, `actions`, `security`, `tests`, `frontend` and `clippy`, plus the official `auth-and-authorization` and `validation-and-input`.
+For registration and login, select `architecture`, `handlers`, `validation`, `actions`, `security`, `tests`, `frontend` and `clippy`, plus the corresponding official skills. Add `jobs` for queued verification or reset mail and `models` and `migrations` when changing the account or profile schema.
 
 ## Scaffolding
 
-A Laravel Rust app scaffolds each new feature folder with `domain-driver`'s `make:feature`. Run it through the header's `Tools:` command for it, if the header gives one, never an assumed bare `domain-driver` otherwise. `laravel-rust/architecture` and `laravel-rust/handlers` say what the generator writes and which generated files a feature keeps, rewrites or deletes.
+Plan files by domain within each layer (see `laravel-rust/architecture`). Create them directly. Skip `domain-driver make:feature` and its nested CRUD layout. Follow explicit project conventions when extending an existing app.
 
-- **Spec:** confirm `cd <worktree> && domain-driver detect` prints `Stack: laravel-rust`, and write each `domain-driver make:feature <feature>/<Entity>` with the flags the feature needs (`-a` adds the model and migration, `-r` leaves out the pages). Then read the skills' guidance on which generated files this kind of feature keeps, rewrites or deletes, and turn it into explicit Keep, Delete and Then lists that name every file and route hint, such as an auth feature's unused model, migration, CRUD actions, pages and policy, and the `resource!` hint behind Authenticate that its real routes replace.
-- **Builder:** run `domain-driver` from the app root in the worktree. If it prints a `Stack:` that differs from the spec, stop and write BLOCKED.
+- **Spec writers** name the route, middleware, handler responsibility, any typed input or query, the operation, its column mappings, page and tests. Include the relevant `mod.rs` declarations.
+- **Builders** keep a form and submission in `src/http/handlers/<domain>/<responsibility>.rs`. Add `src/http/validations/<domain>/<operation>_validation.rs` and `src/actions/<domain>/<operation>_action.rs` as needed. Group auth pages under `resources/js/pages/Auth/`.
 
 ## Factory setup
 
@@ -47,6 +47,6 @@ A Laravel Rust app scaffolds each new feature folder with `domain-driver`'s `mak
 
 ## Review notes
 
-- **Layout.** domain-driver lays features out as `src/http/handlers/<feature>/` with `handler.rs`, `policy.rs`, `actions/` and `validation/`. Its one-file-per-action layers are the architecture: never ask to collapse them; judge what each file holds.
-- **Scaffold.** Any generated file the feature doesn't use is a finding, such as an unused model or `logins` migration, a dead policy, unused CRUD actions or pages, or a `resource!` route behind Authenticate that the feature's real routes replaced.
-- **Access control.** The enforcement points are the feature's policy, the input struct's authorization (`#[validate(..)]`), and the route middleware groups (`Authenticate`, `RedirectIfAuthenticated`, `Throttle`).
+- Check responsibilities and imports across the three domain directories. Simple renders, session changes and framework-only calls need no empty structs or pass-through actions.
+- HTTP-only actions borrow the complete validated input plus independent context. Flag handlers that unpack fields into positional arguments and writes that automatically fill columns from requests. Shared operations use the models, IDs, collections or domain values their callers need.
+- Check route middleware, input authorization and model policies. Verify that actions scope reads, set ownership from trusted context and queue slow side effects.

@@ -11,9 +11,7 @@ This builds on the official `database-and-models` skill. Read `models.md`, `mode
 
 ## What a model file holds
 
-`src/models/<model>.rs` holds the model (followed by its `Hooks` impl when it has one), its value enums and its factory, in that order. Each is re-exported from `src/models/mod.rs` (`pub use blog::{Blog, BlogFactory, BlogSort};`).
-
-The official `database-and-models` and `auth-and-authorization` skills also put the policy in the model file, between the model and the factory. The domain-driven layout the project declares in its `AGENTS.md` overrides that: a feature's policy lives in that feature's `policy.rs`, and moves to `src/policies/` once another feature needs it (see `architecture`).
+Keep the model, its hooks and scopes, value enums, model-specific policy and factory in `src/models/<model>.rs`. Expose the types used by other modules from `src/models/mod.rs`, for example `pub use blog::{Blog, BlogFactory, BlogPolicy, BlogSort};`. Add a policy when there are record permissions to decide (see `policies`).
 
 A model is declarative: columns, relationships, scopes, value enums, and hooks that sanitise and transform its own columns. It never runs a query or a write. Actions do that (see `actions`).
 
@@ -35,20 +33,23 @@ pub user_id: u64,
 pub user: BelongsTo<User>,
 ```
 
-Both are needed. The feature's actions set the owner with `create!(Blog { user: author, ..input })`, which needs the relation. The policy and the owner-scoped queries compare `user_id`. Neither is ever declared on a validation struct, so input can't choose the owner. The migration adds `foreign_id("user_id").constrained().cascade_on_delete()`.
+The action maps the owner and each writable field explicitly, as in `create!(Blog { user: author, title: &input.title })`. The policy and owner-scoped queries compare `user_id`. Neither owner field belongs on the request. The migration adds `foreign_id("user_id").constrained().cascade_on_delete()`.
 
-This is the model `domain-driver make:feature blog/Blog -a` generates:
+This example uses the `SentenceCase` concern below and the `with_profile()` factory state for an app that requires a profile. Omit that state for an ordinary `User` without a profile. Add `BlogSort` and `BlogPolicy` in the same file for the resource shown in `handlers`.
 
 ```rust
 // src/models/blog.rs
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
+use laravel::str::Str;
 use laravel::time::Timestamp;
 
+use super::concerns::SentenceCase;
 use crate::models::User;
 
-#[model]
+#[model(hooks)]
 pub struct Blog {
     pub id: u64,
+    pub title: String,
     pub user_id: u64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -57,12 +58,27 @@ pub struct Blog {
     pub user: BelongsTo<User>,
 }
 
+impl Hooks for Blog {
+    async fn creating(blog: &mut Draft<Self>) -> laravel::Result<()> {
+        blog.sentence_case(Blog::title);
+        Ok(())
+    }
+
+    async fn updating(&mut self, _changes: &Changes<Self>) -> laravel::Result<()> {
+        self.title = self.title.upper_first();
+        Ok(())
+    }
+}
+
 #[factory(Blog)]
 pub struct BlogFactory;
 
 impl BlogFactory {
     fn definition(_fake: &mut Faker) -> impl IntoCreate<Blog> {
-        create!(Blog { user: User::factory() })
+        create!(Blog {
+            user: User::factory().with_profile(),
+            title: "A blog",
+        })
     }
 }
 ```
@@ -70,13 +86,26 @@ impl BlogFactory {
 ## Relationships and loading
 
 - Declare relationships with `#[belongs_to]`, `#[has_many]`, `#[has_one]` or `#[belongs_to_many]`. Laravel Rust never lazy-loads them: an unloaded relationship is left out of the JSON, and its data never reaches the page.
-- Actions load what the result needs, never the model. Use `.with(Blog::user)` on a query, `blog.load(Blog::user).await?` on a bound model, and `with_count` instead of loading a relation just to count it.
+- Reuse relations that are already loaded. For example, an app with a session user provider in `src/session_users.rs` can load `User::profile` once per user per request. Middleware can derive the display name and handlers can use `&*user.profile` or pass `&mut user.profile` to the action. Verify the provider loads it first. `Authenticated<User>` alone makes no such guarantee. Keep credential refreshes independent of profile reuse.
+- Actions load additional data the result needs. Use `.with(Blog::user)` on a query, `blog.load(Blog::user).await?` on a bound model, and `with_count` instead of loading a relation just to count it.
 - Never query inside a loop over records. Load the relation for the whole list with `.with(..)`, or `load` on the `Vec`, so the number of queries doesn't grow with the number of records.
-- Loading a relation sends every field the related model serializes. Loading `Blog::user` adds the skeleton `User`'s `id`, `name`, `email`, `email_verified_at` and timestamps, everything except its `#[serde(skip)]` fields, so check that the page's viewer may see them.
+- Loading a relation can expose every serializable field on the related model. Build a small shared prop when the navigation needs only the display name, email or a two-factor flag. Keep the address and other profile details on authorized pages.
+
+### A required profile
+
+When every user has a profile, declare `#[has_one] pub profile: HasOne<Profile>` on `User` and `#[belongs_to] pub user: BelongsTo<User>` on `Profile`. Keep account credentials and verification on `User` and personal details such as names and address on `Profile`. Use a unique `profiles.user_id` and create both records in the same transaction (see `migrations` and `actions`). Reserve `HasOne<Option<Profile>>` for a genuinely optional relationship.
+
+In `impl UserFactory`, provide a `with_profile` state for tests that need a loaded profile.
+
+```rust
+pub fn with_profile(self) -> Self {
+    self.has(User::profile, Profile::factory())
+}
+```
 
 ## Scopes
 
-A filter that several queries reuse is an associated function returning `db::Condition`, such as `Blog::by(user)` for `Blog::user_id.eq(user.id)`. Give it a name that differs from every column (`is_published`, not `published_at`). A scope that also orders, limits or eager-loads takes and returns `Builder<Self>`, chained with `.scope(..)`. Generated actions filter inline. Add a scope only once a second query repeats the filter.
+A filter that several queries reuse is an associated function returning `db::Condition`, such as `Blog::by(user)` for `Blog::user_id.eq(user.id)`. Give it a name that differs from every column (`is_published`, not `published_at`). A scope that also orders, limits or eager-loads takes and returns `Builder<Self>`, chained with `.scope(..)`. A single query can filter inline. Add a scope only once a second query repeats the filter.
 
 ## Factories
 
@@ -94,7 +123,7 @@ Use an enum for a closed set of values, such as a status, a plan or a sort order
 - `label()` gives the wording a person reads, with an exhaustive `match` and plain English literals. Never store the label.
 - Add `ALL` and `options()` only when a page renders the choices as a select or a list of links. `options()` returns each value with its label, the handler passes it as a prop, and the page renders each option's `label`. The page never hard-codes the wording or the list of values. Build the pairs with `json!` rather than defining a shared option type.
 
-`BlogSort` isn't generated. It's added for the sort in `validation`:
+`BlogSort` supplies the list filter in `validation` and the page options in `handlers`.
 
 ```rust
 // src/models/blog.rs
@@ -129,17 +158,17 @@ The model file imports `Enum` from `laravel::prelude`, `Serialize` and `Deserial
 
 ## Input transformation
 
-The model's hooks are where its input is sanitised and transformed before it's stored. Every create and update gets the same treatment whatever the caller: a handler's action, a job, a seeder or a factory. Validation decides what's accepted and `TrimStrings` has already trimmed it (see `validation`); the hooks shape what's saved. Actions never transform these columns themselves.
+The model's hooks are where its input is sanitised and transformed before it's stored. Single-model writes get the same treatment from an action, job, seeder or factory. Validation decides what is accepted and middleware trims submitted strings (see `validation`). Hooks shape what is saved.
 
 | Column | Stored as | In the hooks |
 |---|---|---|
-| Person names, and city, company or place names | Title case: `"jack o'neil"` becomes `"Jack O'neil"` | The `TitleCase` concern and `.title()` |
+| Person names, and city, company or place names | Title case: `"jack o'neil"` becomes `"Jack O'neil"` | `.title()` in the owning model, optionally via a shared `TitleCase` concern |
 | Titles and sentence text: todo, note and post titles, note bodies, descriptions | First letter uppercase: `"clean the house"` becomes `"Clean the house"` | The `SentenceCase` concern and `.upper_first()` |
 | Slugs, URLs, emails, usernames, codes, passwords, and any field the user exempts | As validated | Nothing |
 
 - Opt in with `#[model(hooks)]` and implement `Hooks`.
-- In `creating`, call the concern once per column: `user.title_case(User::name);`, `todo.sentence_case(Todo::title);`, or `todo.sentence_case_optional(Todo::description);` for a nullable column.
-- In `updating`, assign once per column: `self.name = self.name.title();`, `self.title = self.title.upper_first();`, `self.description = self.description.as_deref().map(Str::upper_first);`. Don't check `changes.has(..)`: both transforms are idempotent, and a value saved before the rule existed is fixed on the record's next update.
+- In `creating`, transform the draft values once per column. Use a shared concern when several models need the same behaviour.
+- In `updating`, assign once per column: `self.first_name = self.first_name.title();`, `self.title = self.title.upper_first();`, `self.description = self.description.as_deref().map(Str::upper_first);`. Don't check `changes.has(..)`: both transforms are idempotent, and a value saved before the rule existed is fixed on the record's next update.
 - Hooks run only for single-model writes: `create!`, `create`, `first_or_create`, `update_or_create`, `update!`, `update`, `delete` and `destroy`. Query writes (`update!` or `update` on a query, `update_values`, `insert`, `upsert`) skip them, so a query write of one of these columns calls `.title()` or `.upper_first()` on the value itself.
 - Never use `.title()` on sentence text, which would store `"Clean The House"`.
 
@@ -147,40 +176,56 @@ The model's hooks are where its input is sanitised and transformed before it's s
 
 `Str::title()` uppercases the first letter of each word and lowercases the rest. A word starts after anything that isn't a letter, digit or apostrophe. So `"mary-jane"` becomes `"Mary-Jane"` and `"jack o'neil"` becomes `"Jack O'neil"`. Correctly typed names change too: `"McDonald"` becomes `"Mcdonald"`, `"Ludwig van Beethoven"` becomes `"Ludwig Van Beethoven"`, `"da Silva"` becomes `"Da Silva"`, and `"ÉLODIE"` becomes `"Élodie"`. The user chose this trade-off: names are stored consistently, at the cost of internal capitals and lowercase particles.
 
+The profile owns the names in this example. Its hooks apply the transform on create and update, including factory writes.
+
 ```rust
-// src/models/user.rs, the model and its hooks; the factory follows
-use laravel::auth::{Authenticatable, RememberToken};
-use laravel::hash::PasswordHash;
-use laravel::model::{Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
+// src/models/profile.rs
+use laravel::model::{BelongsTo, Changes, Draft, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use super::concerns::TitleCase;
+use super::User;
 
 #[model(hooks)]
-#[derive(Authenticatable)]
-pub struct User {
+pub struct Profile {
     pub id: u64,
-    pub name: String,
-    pub email: String,
-    pub email_verified_at: Option<Timestamp>,
-    #[serde(skip)]
-    pub password: PasswordHash,
-    #[serde(skip)]
-    pub remember_token: Option<RememberToken>,
+    pub user_id: u64,
+    pub first_name: String,
+    pub last_name: String,
+    pub address: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+    #[belongs_to]
+    pub user: BelongsTo<User>,
 }
 
-impl Hooks for User {
-    async fn creating(user: &mut Draft<Self>) -> laravel::Result<()> {
-        user.title_case(User::name);
+impl Hooks for Profile {
+    async fn creating(profile: &mut Draft<Self>) -> laravel::Result<()> {
+        for column in [Profile::first_name, Profile::last_name] {
+            if let Some(name) = profile.get(column).map(|name| name.title()) {
+                profile.set(column, name);
+            }
+        }
         Ok(())
     }
 
     async fn updating(&mut self, _changes: &Changes<Self>) -> laravel::Result<()> {
-        self.name = self.name.title();
+        self.first_name = self.first_name.title();
+        self.last_name = self.last_name.title();
         Ok(())
+    }
+}
+
+#[factory(Profile)]
+pub struct ProfileFactory;
+
+impl ProfileFactory {
+    fn definition(fake: &mut Faker) -> impl IntoCreate<Profile> {
+        create!(Profile {
+            user: User::factory(),
+            first_name: fake.first_name(),
+            last_name: fake.last_name(),
+        })
     }
 }
 ```
@@ -228,7 +273,7 @@ impl Hooks for Todo {
 
 ### The concerns
 
-Each transform is a concern in `src/models/concerns/`, one file per behaviour, as a `pub(crate)` trait that every model can use (see `architecture`):
+When several models use the same transform, extract a `pub(crate)` trait in `src/models/concerns/`, one file per behaviour. Include only the methods the models use. For example, `sentence_case_optional` is needed for `Todo::description` and can be omitted for `Blog` alone (see `architecture`).
 
 ```rust
 // src/models/concerns/title_case.rs
